@@ -1,5 +1,7 @@
 import { changesAfter, latestChangeSeq, oldestChangeSeq } from "../../store/views.ts";
 import type { ServerCtx } from "../ctx.ts";
+import { keepRequestOpen } from "../keep-open.ts";
+import { processState } from "../process-state.ts";
 import { readStatus } from "./status.ts";
 
 export const TICK_MS = 1000;
@@ -188,46 +190,52 @@ export class EventHub {
   }
 }
 
-let hub: EventHub | null = null;
+const state = processState("events", () => ({ hub: null as EventHub | null }));
 
-/** The process-wide hub for `ctx`. A new context (after a schema change) gets a new hub. */
+/**
+ * The process-wide hub for `ctx`. A new context (after a schema change) gets a new hub, and so
+ * does a hot-reloaded copy of this module, so open streams reconnect onto the new code.
+ */
 export function hubFor(ctx: ServerCtx): EventHub {
-  if (!hub || hub.ctx !== ctx) {
-    hub?.close();
-    hub = new EventHub(ctx);
-  }
+  const current = state.hub;
+  if (current instanceof EventHub && current.ctx === ctx) return current;
+  current?.close();
+  const hub = new EventHub(ctx);
+  state.hub = hub;
   return hub;
 }
 
-type BunServerLike = { timeout(req: Request, seconds: number): void };
-type SrvxRequest = Request & { runtime?: { bun?: { server?: BunServerLike } } };
-
 /** Opens an SSE stream on `hub` for `req`. */
 export function eventStream(req: Request, hub: EventHub): Response {
-  // Bun closes idle requests after 10s by default; SSE streams stay open.
-  (req as SrvxRequest).runtime?.bun?.server?.timeout(req, 0);
+  keepRequestOpen(req);
   const enc = new TextEncoder();
-  let remove: (() => void) | null = null;
+  let end = () => {};
   const stream = new ReadableStream<Uint8Array>({
     start(controller) {
-      const close = () => {
+      let remove: (() => void) | null = null;
+      let ended = false;
+      const onAbort = () => end();
+      end = () => {
+        if (ended) return;
+        ended = true;
+        req.signal.removeEventListener("abort", onAbort);
+        remove?.();
         try {
           controller.close();
         } catch {
-          // already closed
+          // already closed or cancelled
         }
       };
       remove = hub.subscribe(
-        { send: (text) => controller.enqueue(enc.encode(text)), close },
+        { send: (text) => controller.enqueue(enc.encode(text)), close: end },
         req.headers.get("last-event-id"),
       );
-      req.signal.addEventListener("abort", () => {
-        remove?.();
-        close();
-      });
+      if (ended) remove();
+      else if (req.signal.aborted) end();
+      else req.signal.addEventListener("abort", onAbort, { once: true });
     },
     cancel() {
-      remove?.();
+      end();
     },
   });
   return new Response(stream, {
