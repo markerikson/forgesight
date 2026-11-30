@@ -14,7 +14,7 @@ import { putViews } from "../../store/views.ts";
 import type { ServerCtx } from "../ctx.ts";
 import { testCtx } from "../test-ctx.ts";
 import { inboxHandler } from "./inbox.ts";
-import { refreshSubjectHandler, subjectHandler, subjectKeyFromPath } from "./subject.ts";
+import { refreshSubjectHandler, subjectHandler } from "./subject.ts";
 
 const NOW = new Date("2026-11-24T12:00:00.000Z");
 
@@ -137,22 +137,9 @@ describe("inboxHandler", () => {
   });
 });
 
-describe("subjectKeyFromPath", () => {
-  test.each([
-    ["/api/subjects/acme/app/12", "acme/app#12"],
-    ["/api/subjects/acme/app/12/", "acme/app#12"],
-    ["/api/subjects/acme/app/%40t9", "acme/app@t9"],
-    ["/api/subjects/acme/app/abc", null],
-    ["/api/subjects/acme/app", null],
-    ["/api/subjects/acme/app/%E0%A4%A", null],
-  ])("%s", (path, expected) => {
-    expect(subjectKeyFromPath(path)).toBe(expected);
-  });
-});
-
 describe("subjectHandler", () => {
   test("returns the stored view with reason and GitHub URL", async () => {
-    const { status, body } = await get(subjectHandler, "/api/subjects/acme/app/%40t9", seeded());
+    const { status, body } = await get(subjectHandler("acme/app@t9"), "/api/subjects/acme/app/%40t9", seeded());
     expect(status).toBe(200);
     expect(body).toMatchObject({
       key: "acme/app@t9",
@@ -162,13 +149,8 @@ describe("subjectHandler", () => {
   });
 
   test("404s for a subject without a view", async () => {
-    const { status } = await get(subjectHandler, "/api/subjects/acme/app/99", seeded());
+    const { status } = await get(subjectHandler("acme/app#99"), "/api/subjects/acme/app/99", seeded());
     expect(status).toBe(404);
-  });
-
-  test("400s for a path that is not a subject", async () => {
-    const { status } = await get(subjectHandler, "/api/subjects/acme/app/abc", seeded());
-    expect(status).toBe(400);
   });
 
   const FETCHED_AT = "2026-11-20T00:00:00.000Z";
@@ -214,8 +196,8 @@ describe("subjectHandler", () => {
   const URGENT = { dirtyAt: NOW.toISOString(), priority: ENRICH_PRIORITY.urgent };
 
   async function open(c: ServerCtx) {
-    const { body } = await get(subjectHandler, "/api/subjects/acme/app/1", c);
-    const res = await refreshSubjectHandler(
+    const { body } = await get(subjectHandler("acme/app#1"), "/api/subjects/acme/app/1", c);
+    const res = await refreshSubjectHandler("acme/app#1")(
       new Request("http://127.0.0.1:4630/api/subjects/acme/app/1/refresh?ifNeeded=1", { method: "POST" }),
       c,
     );
@@ -233,7 +215,7 @@ describe("subjectHandler", () => {
 
   test("reading a subject never queues it, so list prefetches stay out of the queue", async () => {
     const c = subject(seeded());
-    const { body } = await get(subjectHandler, "/api/subjects/acme/app/1", c);
+    const { body } = await get(subjectHandler("acme/app#1"), "/api/subjects/acme/app/1", c);
     expect(body).toMatchObject({ refreshable: true, fetching: true });
     expect(getSubject(c.db, "acme/app#1")?.dirtyAt).toBeNull();
   });
@@ -285,8 +267,11 @@ describe("subjectHandler", () => {
     expect(opened.status).toBe(200);
     expect(queued(c)).toEqual({ dirtyAt: "2026-11-23T00:01:00.000Z", priority: ENRICH_PRIORITY.backlog });
 
-    await refreshSubjectHandler(new Request("http://127.0.0.1:4630/api/subjects/acme/app/1/refresh", { method: "POST" }), c);
-    const { body: after } = await get(subjectHandler, "/api/subjects/acme/app/1", c);
+    await refreshSubjectHandler("acme/app#1")(
+      new Request("http://127.0.0.1:4630/api/subjects/acme/app/1/refresh", { method: "POST" }),
+      c,
+    );
+    const { body: after } = await get(subjectHandler("acme/app#1"), "/api/subjects/acme/app/1", c);
     expect(after).toMatchObject({ fetching: true });
   });
 
@@ -297,7 +282,7 @@ describe("subjectHandler", () => {
       [toViewRecord(view("acme/app#1", "waiting", 1), { pipelineVersion: 1, configHash: "h", computedAt: NOW.toISOString() })],
       NOW.toISOString(),
     );
-    const { body } = await get(subjectHandler, "/api/subjects/acme/app/1", c);
+    const { body } = await get(subjectHandler("acme/app#1"), "/api/subjects/acme/app/1", c);
     expect(body).toMatchObject({ refreshable: false, fetching: false });
     expect(getSubject(c.db, "acme/app#1")?.dirtyAt).toBeNull();
   });
@@ -323,7 +308,7 @@ describe("subjectHandler", () => {
     setMeta(c.db, openPullsMetaKey("acme/app"), JSON.stringify(listing), NOW.toISOString());
     const config = resolveConfig({ me: "mark", repos: { "acme/app": { view: "overview" } } });
     rebuildWorkstreams(c.db, config, "acme/app", NOW);
-    const { body } = await get(subjectHandler, "/api/subjects/acme/app/1", c);
+    const { body } = await get(subjectHandler("acme/app#1"), "/api/subjects/acme/app/1", c);
     const workstream = (body as SubjectDetail).workstream;
     expect(workstream?.stack.children).toEqual(["acme/app#3"]);
     expect(workstream?.titles["acme/app#3"]).toBe("Third part");
@@ -331,8 +316,9 @@ describe("subjectHandler", () => {
 });
 
 describe("refreshSubjectHandler", () => {
-  async function post(path: string, c: ServerCtx) {
-    const res = await refreshSubjectHandler(new Request(`http://127.0.0.1:4630${path}`, { method: "POST" }), c);
+  async function post(key: string, c: ServerCtx) {
+    const req = new Request("http://127.0.0.1:4630/api/subjects/refresh", { method: "POST" });
+    const res = await refreshSubjectHandler(key)(req, c);
     return { status: res.status, body: (await res.json()) as unknown };
   }
 
@@ -340,7 +326,7 @@ describe("refreshSubjectHandler", () => {
     const c = seeded();
     ensureSubjects(c.db, [{ subjectKey: "acme/app#1", repo: "acme/app", number: 1, kind: "pr", origin: "thread" }]);
     recordNotFound(c.db, "acme/app#1");
-    const { status, body } = await post("/api/subjects/acme/app/1/refresh", c);
+    const { status, body } = await post("acme/app#1", c);
     expect(status).toBe(202);
     expect(body).toEqual({ key: "acme/app#1", fetching: true });
     const s = getSubject(c.db, "acme/app#1");
@@ -350,8 +336,7 @@ describe("refreshSubjectHandler", () => {
     });
   });
 
-  test("404s for an unknown subject and 400s for a bad path", async () => {
-    expect((await post("/api/subjects/acme/app/99/refresh", seeded())).status).toBe(404);
-    expect((await post("/api/subjects/acme/app/abc/refresh", seeded())).status).toBe(400);
+  test("404s for an unknown subject", async () => {
+    expect((await post("acme/app#99", seeded())).status).toBe(404);
   });
 });
