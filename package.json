@@ -2,6 +2,9 @@
   "name": "forgesight",
   "private": true,
   "type": "module",
+  "imports": {
+    "#src/*": "./src/*"
+  },
   "scripts": {
     "dev": "bun --bun vite dev",
     "dev:all": "bun scripts/dev-all.ts",
@@ -27,7 +30,7 @@
     "@reduxjs/toolkit": "2.15.0",
     "@tanstack/ai": "1.8.0",
     "@tanstack/ai-anthropic": "1.2.1",
-    "@timber-js/app": "0.2.0-alpha.252",
+    "@timber-js/app": "0.2.0-alpha.257",
     "@vitejs/plugin-react": "6.3.0",
     "@vitejs/plugin-rsc": "0.5.39",
     "arktype": "2.1.29",
