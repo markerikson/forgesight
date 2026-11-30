@@ -22,7 +22,8 @@
     "isolatedModules": true,
     "verbatimModuleSyntax": true,
 
-    "types": ["bun"]
+    "types": ["bun"],
+    "rootDirs": [".", ".timber/types"]
   },
   "include": ["src/**/*", "scripts/**/*", "app/**/*", "*.config.ts", "timber-env.d.ts"],
   "exclude": ["node_modules", "spikes", ".data", ".timber"]

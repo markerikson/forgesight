@@ -1,7 +1,6 @@
 import { getConfig } from "./ctx.ts";
 
 const ALWAYS_ALLOWED = ["localhost", "127.0.0.1", "[::1]"];
-const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
 function forbidden(reason: string): Response {
   return Response.json({ error: reason }, { status: 403 });
@@ -24,21 +23,11 @@ export function hostGuard(req: Request, allowedHosts: readonly string[]): Respon
   return allowed.includes(name) ? null : forbidden(`host ${name} is not allowed`);
 }
 
-/** Rejects cross-origin writes. Requests without `Origin` pass unless the browser marks them cross-site. */
-export function originGuard(req: Request): Response | null {
-  if (SAFE_METHODS.has(req.method)) return null;
-  const origin = req.headers.get("origin");
-  if (origin === null) {
-    const site = req.headers.get("sec-fetch-site");
-    return site === "cross-site" || site === "same-site" ? forbidden("cross-origin request") : null;
-  }
-  const host = requestHost(req);
-  if (!URL.canParse(origin) || host === null) return forbidden("cross-origin request");
-  return new URL(origin).host === host.toLowerCase() ? null : forbidden("cross-origin request");
-}
-
-/** Runs every guard; returns the rejection, or null to continue. */
+/**
+ * Runs the Host check; returns the rejection, or null to continue. Cross-origin writes are
+ * rejected by Timber's built-in CSRF check, which runs before `proxy.ts`.
+ */
 export async function guard(req: Request): Promise<Response | null> {
   const { config } = await getConfig();
-  return hostGuard(req, config.server.allowedHosts) ?? originGuard(req);
+  return hostGuard(req, config.server.allowedHosts);
 }

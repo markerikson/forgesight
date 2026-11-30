@@ -2,7 +2,10 @@ import { describe, expect, test } from "bun:test";
 import type { Event } from "../core/index.ts";
 import { describeEvent } from "./events.ts";
 import { avatarUrls, relativeTime, repoShortName, rowByline, stateBadge } from "./format.ts";
-import { parseUrlState } from "./hooks/useUrlState.ts";
+import { urlSearchFor } from "./hooks/useUrlState.ts";
+import { parseUrlState } from "./search-params.ts";
+import { row, storeWith } from "./store/__fixtures__/inbox.ts";
+import { urlStateRestored } from "./store/view.ts";
 
 function event(kind: Event["kind"], data: Partial<Event["data"]> = {}): Event {
   return { id: "e1", at: "2026-11-23T10:00:00Z", actor: null, kind, data: { typename: "X", ...data } };
@@ -119,6 +122,22 @@ describe("parseUrlState", () => {
 
   test("ignores unknown sections and empty values", () => {
     expect(parseUrlState("?section=bogus&repo=&sel=")).toEqual({});
+  });
+});
+
+describe("urlSearchFor", () => {
+  test("leaves out an unset repo and selection", () => {
+    expect(urlSearchFor(storeWith([]).getState())).toBe("?section=waiting");
+  });
+
+  test("round-trips through parseUrlState", () => {
+    const store = storeWith([row("acme/app#1", "updates")]);
+    store.dispatch(urlStateRestored({ section: "updates", repo: "acme/app", selectedKey: "acme/app#1" }));
+    expect(parseUrlState(urlSearchFor(store.getState()))).toEqual({
+      section: "updates",
+      repo: "acme/app",
+      selectedKey: "acme/app#1",
+    });
   });
 });
 

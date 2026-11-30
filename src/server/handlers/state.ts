@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+import { type } from "arktype";
 import type { InboxRow, SubjectKey } from "../../core/index.ts";
 import { META } from "../../core/meta-keys.ts";
 import { isValidStateOp, MAX_STATE_KEYS, type StateOp } from "../../core/state.ts";
@@ -7,6 +8,7 @@ import { applyStateOps, undoStateOp } from "../../store/state-ops.ts";
 import { getSubject } from "../../store/subjects.ts";
 import { mergeUndoHints, parseWorkstreamOpRecord } from "../../store/workstream-ops.ts";
 import { getWorkstream, type StoredWorkstream } from "../../store/workstreams.ts";
+import { readBody } from "../body.ts";
 import type { ServerCtx } from "../ctx.ts";
 import {
   afterWorkstreamOp,
@@ -38,32 +40,20 @@ export type UndoResponse =
     }
   | { result: "superseded" | "alreadyUndone" | "notFound" };
 
-export function badRequest(message: string): Response {
-  return Response.json({ error: "bad_request", message }, { status: 400 });
-}
+const stateRequest = type({
+  keys: type("string > 0")
+    .array()
+    .atLeastLength(1)
+    .atMostLength(MAX_KEYS)
+    .pipe((keys) => [...new Set(keys)]),
+  op: type("unknown").narrow((op, ctx): op is StateOp => isValidStateOp(op) || ctx.mustBe("a valid state op")),
+});
 
-export async function readJson(req: Request): Promise<unknown> {
-  try {
-    return await req.json();
-  } catch {
-    return undefined;
-  }
-}
-
-function parseStateRequest(body: unknown): StateRequest | string {
-  if (typeof body !== "object" || body === null) return "body must be a JSON object";
-  const { keys, op } = body as Record<string, unknown>;
-  if (!Array.isArray(keys) || keys.length === 0 || keys.length > MAX_KEYS) {
-    return `keys must be an array of 1-${MAX_KEYS} subject keys`;
-  }
-  if (!keys.every((k) => typeof k === "string" && k.length > 0)) return "keys must be strings";
-  if (!isValidStateOp(op)) return "op is not a valid state op";
-  return { keys: [...new Set(keys as string[])], op };
-}
+const undoRequest = type({ opId: "number.integer >= 1" });
 
 export async function stateHandler(req: Request, ctx: ServerCtx): Promise<Response> {
-  const parsed = parseStateRequest(await readJson(req));
-  if (typeof parsed === "string") return badRequest(parsed);
+  const parsed: StateRequest | Response = await readBody(req, stateRequest);
+  if (parsed instanceof Response) return parsed;
   const db = ctx.writeDb();
   const unknown = parsed.keys.filter((k) => !getSubject(db, k));
   if (unknown.length > 0) {
@@ -85,11 +75,9 @@ function opKeys(db: Database, opId: number): SubjectKey[] {
 }
 
 export async function undoHandler(req: Request, ctx: ServerCtx): Promise<Response> {
-  const body = await readJson(req);
-  const opId = typeof body === "object" && body !== null ? (body as { opId?: unknown }).opId : undefined;
-  if (typeof opId !== "number" || !Number.isInteger(opId) || opId < 1) {
-    return badRequest("opId must be a positive integer");
-  }
+  const parsed = await readBody(req, undoRequest);
+  if (parsed instanceof Response) return parsed;
+  const { opId } = parsed;
   const db = ctx.writeDb();
   const opRow = db
     .query<{ op_json: string; prev_json: string }, [number]>("SELECT op_json, prev_json FROM state_ops WHERE id = ?")

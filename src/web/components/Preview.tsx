@@ -44,16 +44,20 @@ export function Preview() {
   const dispatch = useAppDispatch();
   const row = useAppSelector(selectSelectedRow);
   const group = useAppSelector(selectSelectedGroup);
-  // Polls while the subject is fetching: a fetch that fails or changes nothing in the derived view
-  // sends no change event, so polling is what clears the loading state.
+  // Polls while the worker is fetching the subject: a fetch that fails or changes nothing in the
+  // derived view sends no change event, so polling is what clears the loading state. Without a
+  // running worker the fetch never happens, so polling waits for the worker to come back.
   const [polling, setPolling] = useState(false);
   const { data, isError, isFetching } = useGetSubjectQuery(row?.key ?? "", {
     skip: !row,
     pollingInterval: polling ? FETCH_POLL_MS : 0,
   });
   const loaded = data !== undefined && data.key === row?.key ? data : undefined;
-  if ((loaded?.fetching === true) !== polling) setPolling(loaded?.fetching === true);
-  const me = useGetStatusQuery().data?.viewer.login ?? null;
+  const status = useGetStatusQuery().data;
+  const workerDown = status !== undefined && status.worker.alive !== true;
+  const shouldPoll = loaded?.fetching === true && !workerDown;
+  if (shouldPoll !== polling) setPolling(shouldPoll);
+  const me = status?.viewer.login ?? null;
 
   const openedKey = useRef<string | null>(null);
   useEffect(() => {
@@ -119,10 +123,18 @@ export function Preview() {
     );
   }
   const subject = readingBase?.key === loaded.key ? keepNewFlags(readingBase, loaded, me) : loaded;
-  return <SubjectPane subject={subject} row={row} />;
+  return <SubjectPane subject={subject} row={row} stalled={subject.fetching && workerDown} />;
 }
 
-function ActionBar({ row, url, subject }: { row: InboxRow; url: string | null; subject?: SubjectDetail }) {
+interface ActionBarProps {
+  row: InboxRow;
+  url: string | null;
+  subject?: SubjectDetail;
+  /** The subject is waiting on a fetch, but the worker that would run it isn't running. */
+  stalled?: boolean;
+}
+
+function ActionBar({ row, url, subject, stalled = false }: ActionBarProps) {
   const dispatch = useAppDispatch();
   const [muteMenu, setMuteMenu] = useState(false);
   const muted = isMuted(row);
@@ -182,11 +194,11 @@ function ActionBar({ row, url, subject }: { row: InboxRow; url: string | null; s
       {subject?.refreshable && (
         <button
           type="button"
-          title="Fetch this thread from GitHub now"
+          title={stalled ? "The worker isn't running" : "Fetch this thread from GitHub now"}
           disabled={subject.fetching}
           onClick={() => dispatch(refreshSubject(row.key))}
         >
-          {subject.fetching ? "Refreshing…" : "Refresh"}
+          {subject.fetching && !stalled ? "Refreshing…" : "Refresh"}
         </button>
       )}
       {subject?.header.state === "OPEN" && <CopyFindings subject={subject} />}
@@ -234,7 +246,7 @@ function AddToWorkstream({ header }: { header: SubjectHeader }) {
   );
 }
 
-function SubjectPane({ subject, row }: { subject: SubjectDetail; row: InboxRow }) {
+function SubjectPane({ subject, row, stalled }: { subject: SubjectDetail; row: InboxRow; stalled: boolean }) {
   const roundIndex = useAppSelector((state) => state.view.roundIndex);
   const now = useNow();
   const focused = Math.min(roundIndex, Math.max(subject.rounds.length - 1, 0));
@@ -246,15 +258,21 @@ function SubjectPane({ subject, row }: { subject: SubjectDetail; row: InboxRow }
   return (
     <section className={styles.preview} aria-label="Preview">
       <div className={styles.top}>
-        <ActionBar row={row} url={subject.githubUrl ?? subject.header.url} subject={subject} />
-        <Header header={subject.header} subject={subject} />
+        <ActionBar row={row} url={subject.githubUrl ?? subject.header.url} subject={subject} stalled={stalled} />
+        <Header header={subject.header} subject={subject} stalled={stalled} />
       </div>
       {subject.workstream && <StackBox workstream={subject.workstream} subjectKey={subject.key} />}
       {subject.linked && <LinkedSubjects linked={subject.linked} repo={subject.header.repo} />}
       {subject.body && <Description key={subject.key} body={subject.body} />}
       {subject.findings && <FindingsPanel findings={subject.findings} open={subject.header.state === "OPEN"} />}
       {subject.rounds.length === 0 && (
-        <p className={styles.message}>{subject.fetching ? "Loading from GitHub…" : "No activity stored yet."}</p>
+        <p className={styles.message}>
+          {stalled
+            ? "Waiting for the worker to start, so it can load this thread from GitHub."
+            : subject.fetching
+              ? "Loading from GitHub…"
+              : "No activity stored yet."}
+        </p>
       )}
       {subject.rounds.map((round, index) => {
         const prev = subject.rounds[index - 1];
@@ -284,7 +302,7 @@ function SubjectPane({ subject, row }: { subject: SubjectDetail; row: InboxRow }
   );
 }
 
-function Header({ header, subject }: { header: SubjectHeader; subject: SubjectDetail }) {
+function Header({ header, subject, stalled }: { header: SubjectHeader; subject: SubjectDetail; stalled: boolean }) {
   const url = subject.githubUrl ?? header.url;
   const notifiedFor = subject.reason !== "subscribed" ? subject.reason : null;
   const reasons = subject.fetching ? subject.reasons.filter((reason) => reason !== "notEnriched") : subject.reasons;
@@ -320,7 +338,7 @@ function Header({ header, subject }: { header: SubjectHeader; subject: SubjectDe
       </div>
       {(reasons.length > 0 || notifiedFor || subject.fetching || hiddenWhy) && (
         <div className={styles.meta}>
-          {subject.fetching && <span className={styles.reason}>loading…</span>}
+          {subject.fetching && <span className={styles.reason}>{stalled ? "worker not running" : "loading…"}</span>}
           {hiddenWhy && <span className={styles.hiddenWhy}>Hidden: {hiddenWhy}</span>}
           {notifiedFor && <span className={styles.reason}>notified: {notifiedFor.replaceAll("_", " ")}</span>}
           {reasons.map((reason) => (

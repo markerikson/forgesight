@@ -6,7 +6,6 @@ import { getMeta } from "../../store/meta.ts";
 import { ensureSubjects } from "../../store/subjects.ts";
 import { upsertThreads } from "../../store/threads.ts";
 import { getView } from "../../store/views.ts";
-import { originGuard } from "../guards.ts";
 import { testCtx } from "../test-ctx.ts";
 import {
   MAX_KEYS,
@@ -201,12 +200,4 @@ describe("refreshHandler", () => {
     expect(res.status).toBe(202);
     expect(getMeta(ctx.db, META.pollRequestedAt)).toBe(NOW.toISOString());
   });
-});
-
-test("the guard rejects a cross-origin POST", () => {
-  const req = new Request("http://localhost:7777/api/state", {
-    method: "POST",
-    headers: { host: "localhost:7777", origin: "https://evil.example" },
-  });
-  expect(originGuard(req)?.status).toBe(403);
 });

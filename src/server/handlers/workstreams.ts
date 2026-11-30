@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+import { type } from "arktype";
 import type { InboxRow, SubjectKey } from "../../core/index.ts";
 import { isValidWorkstreamOp, type WorkstreamOp } from "../../core/workstream-state.ts";
 import { workstreamDisplayName } from "../../core/inbox.ts";
@@ -9,7 +10,7 @@ import { getWorkstream, listWorkstreams, type StoredWorkstream, workstreamIdsFor
 import { readListing } from "../../worker/workstreams.ts";
 import type { ServerCtx } from "../ctx.ts";
 import { afterWorkstreamOp, snapshot, type WorkstreamSnapshot } from "./derive-now.ts";
-import { badRequest, readJson } from "./state.ts";
+import { badRequest, readBody } from "../body.ts";
 
 export interface WorkstreamStateRequest {
   id: string;
@@ -33,13 +34,12 @@ export interface WorkstreamsResponse {
   workstreams: ListedWorkstream[];
 }
 
-function parseRequest(body: unknown): WorkstreamStateRequest | string {
-  if (typeof body !== "object" || body === null) return "body must be a JSON object";
-  const { id, op } = body as Record<string, unknown>;
-  if (typeof id !== "string" || id.length === 0) return "id must be a workstream id";
-  if (!isValidWorkstreamOp(op)) return "op is not a valid workstream op";
-  return { id, op };
-}
+const workstreamStateRequest = type({
+  id: "string > 0",
+  op: type("unknown").narrow(
+    (op, ctx): op is WorkstreamOp => isValidWorkstreamOp(op) || ctx.mustBe("a valid workstream op"),
+  ),
+});
 
 /** Checks adding `key` to `ws`: it must be an open PR of the same repo in no workstream. */
 function checkAdd(db: Database, ws: StoredWorkstream, key: SubjectKey): string | null {
@@ -70,8 +70,8 @@ function checkOp(
 }
 
 export async function workstreamStateHandler(req: Request, ctx: ServerCtx): Promise<Response> {
-  const parsed = parseRequest(await readJson(req));
-  if (typeof parsed === "string") return badRequest(parsed);
+  const parsed: WorkstreamStateRequest | Response = await readBody(req, workstreamStateRequest);
+  if (parsed instanceof Response) return parsed;
   const db = ctx.writeDb();
   const ws = getWorkstream(db, parsed.id);
   if (!ws) return Response.json({ error: "not_found", ids: [parsed.id] }, { status: 404 });

@@ -8,38 +8,15 @@ import {
   subjectBody,
   subjectWorkstream,
 } from "../../core/index.ts";
-import type { SubjectRecord } from "../../core/types.ts";
+import type { SubjectKey, SubjectRecord } from "../../core/types.ts";
 import { latestWorkstreamSummaries } from "../../store/llm.ts";
 import { getSubject, markDirty } from "../../store/subjects.ts";
 import { threadsForSubject } from "../../store/threads.ts";
 import { getView } from "../../store/views.ts";
 import { getWorkstreamState, toWorkstream, workstreamForSubject } from "../../store/workstreams.ts";
 import type { ServerCtx } from "../ctx.ts";
+import type { Handler } from "../route.ts";
 import { listedPulls } from "./inbox.ts";
-
-/**
- * The subject key from `/api/subjects/<owner>/<repo>/<number>` or
- * `/api/subjects/<owner>/<repo>/@<threadId>` (the client's `subjectPath`).
- */
-export function subjectKeyFromPath(pathname: string): string | null {
-  const match = /\/api\/subjects\/([^/]+)\/([^/]+)\/([^/]+)\/?$/.exec(pathname);
-  if (!match) return null;
-  const owner = decode(match[1]);
-  const repo = decode(match[2]);
-  const last = decode(match[3]);
-  if (!owner || !repo || !last) return null;
-  if (/^\d+$/.test(last)) return `${owner}/${repo}#${last}`;
-  if (last.startsWith("@") && last.length > 1) return `${owner}/${repo}${last}`;
-  return null;
-}
-
-function decode(part: string | undefined): string | null {
-  try {
-    return part ? decodeURIComponent(part) : null;
-  } catch {
-    return null;
-  }
-}
 
 export function readSubject(ctx: ServerCtx, key: string): SubjectDetail | null {
   const view = getView(ctx.db, key);
@@ -117,30 +94,30 @@ export interface RefreshResponse {
  * newer than its last fetch, or is already queued. The urgent enrich job picks it up on the
  * worker's next tick.
  */
-export async function refreshSubjectHandler(req: Request, ctx: ServerCtx): Promise<Response> {
-  const url = new URL(req.url);
-  const key = subjectKeyFromPath(url.pathname.replace(/\/refresh\/?$/, ""));
-  if (!key) return Response.json({ error: "bad_request", message: "Unrecognized subject path" }, { status: 400 });
-  const subject = getSubject(ctx.db, key);
-  if (!subject) return Response.json({ error: "not_found", message: `No subject ${key}` }, { status: 404 });
-  if (!isEnrichable(subject.kind, ctx.config)) {
-    return Response.json({ error: "bad_request", message: `${key} cannot be fetched` }, { status: 400 });
-  }
-  if (url.searchParams.get("ifNeeded") === "1") {
-    const state = fetchState(ctx, subject);
-    if (state.fetchOnOpen && subject.priority < ENRICH_PRIORITY.urgent) markUrgent(ctx, key);
-    const body: RefreshResponse = { key, fetching: state.fetching };
-    return Response.json(body, { status: state.fetchOnOpen ? 202 : 200 });
-  }
-  markUrgent(ctx, key);
-  const body: RefreshResponse = { key, fetching: true };
-  return Response.json(body, { status: 202 });
+export function refreshSubjectHandler(key: SubjectKey): Handler {
+  return async (req, ctx) => {
+    const url = new URL(req.url);
+    const subject = getSubject(ctx.db, key);
+    if (!subject) return Response.json({ error: "not_found", message: `No subject ${key}` }, { status: 404 });
+    if (!isEnrichable(subject.kind, ctx.config)) {
+      return Response.json({ error: "bad_request", message: `${key} cannot be fetched` }, { status: 400 });
+    }
+    if (url.searchParams.get("ifNeeded") === "1") {
+      const state = fetchState(ctx, subject);
+      if (state.fetchOnOpen && subject.priority < ENRICH_PRIORITY.urgent) markUrgent(ctx, key);
+      const body: RefreshResponse = { key, fetching: state.fetching };
+      return Response.json(body, { status: state.fetchOnOpen ? 202 : 200 });
+    }
+    markUrgent(ctx, key);
+    const body: RefreshResponse = { key, fetching: true };
+    return Response.json(body, { status: 202 });
+  };
 }
 
-export async function subjectHandler(req: Request, ctx: ServerCtx): Promise<Response> {
-  const key = subjectKeyFromPath(new URL(req.url).pathname);
-  if (!key) return Response.json({ error: "bad_request", message: "Unrecognized subject path" }, { status: 400 });
-  const detail = readSubject(ctx, key);
-  if (!detail) return Response.json({ error: "not_found", message: `No view for ${key}` }, { status: 404 });
-  return Response.json(detail);
+export function subjectHandler(key: SubjectKey): Handler {
+  return async (_req, ctx) => {
+    const detail = readSubject(ctx, key);
+    if (!detail) return Response.json({ error: "not_found", message: `No view for ${key}` }, { status: 404 });
+    return Response.json(detail);
+  };
 }

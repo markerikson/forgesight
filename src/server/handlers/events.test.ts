@@ -291,6 +291,45 @@ describe("eventStream", () => {
     expect(hub.size).toBe(0);
   });
 
+  test("removes its abort listener when the hub closes the stream", async () => {
+    const { hub } = setup();
+    const req = new Request("http://localhost/api/events", { signal: new AbortController().signal });
+    const signal = req.signal;
+    const added: unknown[] = [];
+    const removed: unknown[] = [];
+    const add = signal.addEventListener.bind(signal);
+    const remove = signal.removeEventListener.bind(signal);
+    signal.addEventListener = (type: string, fn: EventListenerOrEventListenerObject, opts?: AddEventListenerOptions | boolean) => {
+      added.push(fn);
+      add(type, fn, opts);
+    };
+    signal.removeEventListener = (type: string, fn: EventListenerOrEventListenerObject, opts?: EventListenerOptions | boolean) => {
+      removed.push(fn);
+      remove(type, fn, opts);
+    };
+    const res = eventStream(req, hub);
+    const reader = res.body?.getReader();
+    await reader?.read();
+    hub.close();
+    expect(hub.size).toBe(0);
+    expect(added).toHaveLength(1);
+    expect(removed).toEqual(added);
+  });
+
+  test("ends at once for a request that already aborted", async () => {
+    const { hub } = setup();
+    const abort = new AbortController();
+    abort.abort();
+    const res = eventStream(new Request("http://localhost/api/events", { signal: abort.signal }), hub);
+    const reader = res.body?.getReader();
+    let done = false;
+    while (!done) {
+      // oxlint-disable-next-line no-await-in-loop -- drains the stream chunk by chunk
+      done = (await reader?.read())?.done ?? true;
+    }
+    expect(hub.size).toBe(0);
+  });
+
   test("passes Last-Event-ID through to replay", async () => {
     const { db, ctx } = setup();
     const seen = appendChange(db, "view", "o/r#1", T);

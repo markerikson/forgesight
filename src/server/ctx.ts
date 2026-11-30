@@ -4,6 +4,7 @@ import { type LoadedConfig, loadConfig } from "../config/load.ts";
 import type { Config } from "../core/config.ts";
 import { defaultDbPath, openDb } from "../store/db.ts";
 import { assertCurrent } from "../store/schema-version.ts";
+import { processState } from "./process-state.ts";
 
 export interface ServerCtx {
   db: Database;
@@ -22,13 +23,18 @@ export class NotReadyError extends Error {
   override name = "NotReadyError";
 }
 
-let configPromise: Promise<LoadedConfig> | undefined;
-let ctxPromise: Promise<ServerCtx> | undefined;
+interface CtxState {
+  configPromise?: Promise<LoadedConfig>;
+  ctxPromise?: Promise<ServerCtx> | undefined;
+  writeDb?: Database | undefined;
+}
+
+const state = processState<CtxState>("ctx", () => ({}));
 
 /** The user config, loaded once per process. Guards need it before the database is open. */
 export function getConfig(): Promise<LoadedConfig> {
-  configPromise ??= loadConfig(configPath());
-  return configPromise;
+  state.configPromise ??= loadConfig(configPath());
+  return state.configPromise;
 }
 
 export function openServerDb(path: string, opts: { readonly: boolean } = { readonly: true }): Database {
@@ -49,22 +55,20 @@ export function openServerDb(path: string, opts: { readonly: boolean } = { reado
   return db;
 }
 
-let writeDb: Database | undefined;
-
 /**
  * The per-process read-write connection, opened on first use. WAL mode and the busy timeout
  * let it write while the worker does; every web write is one short transaction.
  */
 export function getWriteDb(): Database {
-  writeDb ??= openServerDb(defaultDbPath(), { readonly: false });
+  const db = (state.writeDb ??= openServerDb(defaultDbPath(), { readonly: false }));
   try {
-    assertCurrent(writeDb);
+    assertCurrent(db);
   } catch (err) {
-    writeDb.close();
-    writeDb = undefined;
+    db.close();
+    state.writeDb = undefined;
     throw new NotReadyError((err as Error).message);
   }
-  return writeDb;
+  return db;
 }
 
 async function createCtx(): Promise<ServerCtx> {
@@ -85,20 +89,20 @@ async function createCtx(): Promise<ServerCtx> {
  * cached connection instead of serving queries against the new schema.
  */
 export async function getCtx(): Promise<ServerCtx> {
-  if (!ctxPromise) {
+  if (!state.ctxPromise) {
     const pending = createCtx();
-    ctxPromise = pending;
+    state.ctxPromise = pending;
     pending.catch(() => {
-      if (ctxPromise === pending) ctxPromise = undefined;
+      if (state.ctxPromise === pending) state.ctxPromise = undefined;
     });
   }
-  const current = ctxPromise;
+  const current = state.ctxPromise;
   const ctx = await current;
   try {
     assertCurrent(ctx.db);
   } catch (err) {
-    if (ctxPromise === current) {
-      ctxPromise = undefined;
+    if (state.ctxPromise === current) {
+      state.ctxPromise = undefined;
       ctx.db.close();
     }
     throw new NotReadyError((err as Error).message);
