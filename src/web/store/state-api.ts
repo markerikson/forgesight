@@ -7,7 +7,9 @@ import type { StateRequest, StateResponse, UndoResponse } from "../../server/han
 import type { RefreshResponse } from "../../server/handlers/subject.ts";
 import type { WorkstreamStateRequest, WorkstreamStateResponse } from "../../server/handlers/workstreams.ts";
 import { opLabel, workstreamOpLabel } from "../ops.ts";
-import { api, type InboxArg, subjectPath } from "./api.ts";
+import { subjectPath } from "../paths.ts";
+import { api } from "./api.ts";
+import type { InboxArg } from "./inbox-arg.ts";
 import { replaceRows } from "./inbox-cache.ts";
 import { seqSeen } from "./sync.ts";
 import {

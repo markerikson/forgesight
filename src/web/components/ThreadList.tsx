@@ -11,10 +11,10 @@ import {
 import { confirmDoneAll, doneKeys, markDone, openSnoozeMenu, toggleMute } from "../store/actions.ts";
 import { useGetInboxQuery, usePrefetch } from "../store/api.ts";
 import { useAppDispatch, useAppSelector } from "../store/hooks.ts";
+import { inboxArgFor } from "../store/inbox-arg.ts";
 import { SECTION_LABELS } from "../store/types.ts";
 import {
   clickRow,
-  inboxArgFor,
   MEMBER_CAP,
   selectGoneKeys,
   selectGroupOf,

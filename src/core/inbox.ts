@@ -114,6 +114,21 @@ export function groupKey(id: string): string {
   return `workstream:${id}`;
 }
 
+/**
+ * Section of `rows` that lists `key`: a subject key (a row, a group member, or a hidden or snoozed member a group
+ * leaves out) or a group's list key. Null when the rows do not have it.
+ */
+export function listedSection(rows: readonly InboxEntry[], key: string): Section | null {
+  for (const entry of rows) {
+    if (entryKey(entry) === key) return entry.section;
+    if (!isGroup(entry)) continue;
+    if (entry.members.some((m) => m.key === key)) return entry.section;
+    const unlisted = entry.unlisted.find((m) => m.key === key);
+    if (unlisted?.why === "hidden" || unlisted?.why === "snoozed") return unlisted.why;
+  }
+  return null;
+}
+
 /** What the inbox builder needs about one workstream. */
 export interface WorkstreamInput {
   workstream: Workstream;
