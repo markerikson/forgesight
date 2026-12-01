@@ -147,11 +147,15 @@ export class EventHub {
   private replay(sub: Subscriber, lastEventId: string | null): void {
     if (lastEventId === null || lastEventId.trim() === "") return;
     const from = Number(lastEventId);
-    if (!Number.isInteger(from) || from < 0 || from > this.cursor) {
+    if (!Number.isInteger(from) || from < 0) {
       sub.client.send("event: reset\ndata: {}\n\n");
       return;
     }
-    if (from === this.cursor) return;
+    // A page render can read the feed after the last tick; the next tick broadcasts the rest.
+    if (from >= this.cursor) {
+      if (from > latestChangeSeq(this.ctx.db)) sub.client.send("event: reset\ndata: {}\n\n");
+      return;
+    }
     const oldest = oldestChangeSeq(this.ctx.db);
     if (oldest === null || from + 1 < oldest) {
       sub.client.send("event: reset\ndata: {}\n\n");
@@ -204,8 +208,12 @@ export function hubFor(ctx: ServerCtx): EventHub {
   return hub;
 }
 
-/** Opens an SSE stream on `hub` for `req`. */
+/**
+ * Opens an SSE stream on `hub` for `req`. The resume point is the `Last-Event-ID` header the
+ * browser sends on its own reconnects, else `?since=`: the change seq the page was rendered at.
+ */
 export function eventStream(req: Request, hub: EventHub): Response {
+  const resumeFrom = req.headers.get("last-event-id") ?? new URL(req.url).searchParams.get("since");
   const enc = new TextEncoder();
   let end = () => {};
   const stream = new ReadableStream<Uint8Array>({
@@ -226,7 +234,7 @@ export function eventStream(req: Request, hub: EventHub): Response {
       };
       remove = hub.subscribe(
         { send: (text) => controller.enqueue(enc.encode(text)), close: end },
-        req.headers.get("last-event-id"),
+        resumeFrom,
       );
       if (ended) remove();
       else if (req.signal.aborted) end();

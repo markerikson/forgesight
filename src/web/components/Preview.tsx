@@ -40,6 +40,15 @@ export function hasNewActivity(row: InboxRow): boolean {
   return row.unread || row.newMeaningfulCount > 0;
 }
 
+/** Shown while the server streams the selected subject the page URL named. */
+export function PreviewLoading() {
+  return (
+    <section className={styles.preview} aria-label="Preview">
+      <p className={styles.message}>Loading…</p>
+    </section>
+  );
+}
+
 export function Preview() {
   const dispatch = useAppDispatch();
   const row = useAppSelector(selectSelectedRow);

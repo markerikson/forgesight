@@ -1,6 +1,7 @@
 import type { StatusPayload } from "../../server/handlers/status.ts";
 import { api } from "./api.ts";
 import type { AppStore } from "./index.ts";
+import { seqSeen, selectSyncSeq } from "./sync.ts";
 import { connectionChanged } from "./view.ts";
 
 /** Changed keys arriving within this window refetch together. */
@@ -28,7 +29,6 @@ export function startEvents(store: AppStore): () => void {
   if (typeof EventSource === "undefined") return () => {};
   let source: EventSource | null = null;
   let stopped = false;
-  let opened = false;
   let pending = new Set<string>();
   let pendingWorkstreams = new Set<string>();
   let flushTimer: ReturnType<typeof setTimeout> | null = null;
@@ -50,18 +50,19 @@ export function startEvents(store: AppStore): () => void {
     );
   };
 
+  // The last change this tab has data for: the seq the server rendered the seeds at, then each
+  // changed event. A new stream resumes from it, so the server replays what the tab missed.
+  let cursor = selectSyncSeq(store.getState());
+
   const connect = () => {
     store.dispatch(connectionChanged("connecting"));
-    const es = new EventSource("/api/events");
+    const resume = cursor;
+    const es = new EventSource(resume > 0 ? `/api/events?since=${resume}` : "/api/events");
     source = es;
     es.onopen = () => {
       store.dispatch(connectionChanged("open"));
-      // A new stream starts without the last event id, so nothing is replayed: not the changes
-      // since the server render on the first open, nor the changes while it was down later.
-      store.dispatch(
-        api.util.invalidateTags(opened ? ["Inbox", "Subject", "Workstream", "Status"] : [{ type: "Inbox", id: "LIST" }, "Status"]),
-      );
-      opened = true;
+      // Without a resume point nothing is replayed, so refetch what the stream would have reported.
+      if (resume === 0) store.dispatch(api.util.invalidateTags(["Inbox", "Subject", "Workstream", "Status"]));
     };
     es.onerror = () => {
       if (es.readyState !== EventSource.CLOSED) {
@@ -73,6 +74,10 @@ export function startEvents(store: AppStore): () => void {
     };
     es.addEventListener("changed", (event) => {
       const data = parse<ChangedEvent>(event);
+      if (data && data.seq > cursor) {
+        cursor = data.seq;
+        store.dispatch(seqSeen(data.seq));
+      }
       for (const key of data?.keys ?? []) pending.add(key);
       for (const id of data?.workstreams ?? []) pendingWorkstreams.add(id);
       flushTimer ??= setTimeout(flush, CHANGE_BATCH_MS);

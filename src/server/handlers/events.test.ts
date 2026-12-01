@@ -174,6 +174,16 @@ describe("EventHub", () => {
     }
   });
 
+  test("accepts a resume point the hub has not ticked to yet", () => {
+    const { db, hub } = setup();
+    const a = collector();
+    hub.subscribe(a.client, null);
+    const rendered = appendChange(db, "view", "o/r#1", T);
+    const c = collector();
+    hub.subscribe(c.client, String(rendered));
+    expect(c.events().map((e) => e.event)).toEqual([null, "status"]);
+  });
+
   test("sends status only when it changed, ignoring now", () => {
     const { db, hub } = setup();
     const c = collector();
@@ -346,6 +356,24 @@ describe("eventStream", () => {
       seq: seen + 1,
       keys: ["o/r#2"],
     });
+    await reader?.cancel();
+  });
+
+  test("resumes from ?since= when there is no Last-Event-ID", async () => {
+    const { db, ctx } = setup();
+    const seen = appendChange(db, "view", "o/r#1", T);
+    appendChange(db, "view", "o/r#2", T);
+    const hub = new EventHub(ctx, { autoTick: false });
+    const res = eventStream(new Request(`http://localhost/api/events?since=${seen}`), hub);
+    const reader = res.body?.getReader();
+    let text = "";
+    while (!text.includes("event: status")) {
+      // oxlint-disable-next-line no-await-in-loop -- reads the stream chunk by chunk
+      const chunk = await reader?.read();
+      if (!chunk || chunk.done) break;
+      text += new TextDecoder().decode(chunk.value);
+    }
+    expect(parse(text).find((e) => e.event === "changed")?.data).toEqual({ seq: seen + 1, keys: ["o/r#2"] });
     await reader?.cancel();
   });
 });

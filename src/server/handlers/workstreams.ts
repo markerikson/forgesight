@@ -5,6 +5,7 @@ import { isValidWorkstreamOp, type WorkstreamOp } from "../../core/workstream-st
 import { workstreamDisplayName } from "../../core/inbox.ts";
 import { subjectKeyOf } from "../../core/workstreams.ts";
 import { latestWorkstreamSummaries } from "../../store/llm.ts";
+import { latestChangeSeq } from "../../store/views.ts";
 import { applyWorkstreamOps } from "../../store/workstream-ops.ts";
 import { getWorkstream, listWorkstreams, type StoredWorkstream, workstreamIdsFor } from "../../store/workstreams.ts";
 import { readListing } from "../../worker/workstreams.ts";
@@ -23,6 +24,8 @@ export interface WorkstreamStateResponse {
   rows: Record<SubjectKey, InboxRow>;
   /** Each workstream the op named, after the op; null when it no longer exists. */
   workstreams: Record<string, WorkstreamSnapshot | null>;
+  /** The change seq after the op, so the client can skip server-rendered seeds read before it. */
+  seq: number;
 }
 
 export interface ListedWorkstream extends WorkstreamSnapshot {
@@ -82,7 +85,7 @@ export async function workstreamStateHandler(req: Request, ctx: ServerCtx): Prom
   const before = other ? [ws, other] : [ws];
   const { opId } = applyWorkstreamOps(db, parsed.id, parsed.op, ctx.now().toISOString());
   const effects = afterWorkstreamOp(ctx, db, { target: { kind: "workstream", id: parsed.id }, op: parsed.op }, before);
-  const body: WorkstreamStateResponse = { opId, ...effects };
+  const body: WorkstreamStateResponse = { opId, ...effects, seq: latestChangeSeq(db) };
   return Response.json(body);
 }
 

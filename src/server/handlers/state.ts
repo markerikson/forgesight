@@ -6,6 +6,7 @@ import { isValidStateOp, MAX_STATE_KEYS, type StateOp } from "../../core/state.t
 import { setMeta } from "../../store/meta.ts";
 import { applyStateOps, undoStateOp } from "../../store/state-ops.ts";
 import { getSubject } from "../../store/subjects.ts";
+import { latestChangeSeq } from "../../store/views.ts";
 import { mergeUndoHints, parseWorkstreamOpRecord } from "../../store/workstream-ops.ts";
 import { getWorkstream, type StoredWorkstream } from "../../store/workstreams.ts";
 import { readBody } from "../body.ts";
@@ -28,6 +29,8 @@ export interface StateResponse {
   opId: number;
   outboxIds: number[];
   rows: Record<SubjectKey, InboxRow>;
+  /** The change seq after the op, so the client can skip server-rendered seeds read before it. */
+  seq: number;
 }
 
 export type UndoResponse =
@@ -35,6 +38,7 @@ export type UndoResponse =
       result: "undone";
       githubApplied: number;
       rows: Record<SubjectKey, InboxRow>;
+      seq: number;
       /** Present when the undone op was a workstream op. */
       workstreams?: Record<string, WorkstreamSnapshot | null>;
     }
@@ -60,7 +64,8 @@ export async function stateHandler(req: Request, ctx: ServerCtx): Promise<Respon
     return Response.json({ error: "not_found", keys: unknown }, { status: 404 });
   }
   const { opId, outboxIds } = applyStateOps(db, parsed.keys, parsed.op, ctx.now().toISOString());
-  const body: StateResponse = { opId, outboxIds, rows: deriveNow(ctx, db, parsed.keys) };
+  const rows = deriveNow(ctx, db, parsed.keys);
+  const body: StateResponse = { opId, outboxIds, rows, seq: latestChangeSeq(db) };
   return Response.json(body);
 }
 
@@ -96,13 +101,10 @@ export async function undoHandler(req: Request, ctx: ServerCtx): Promise<Respons
       if (wsRecord) {
         const hints = opRow && wsRecord.op.kind === "merge" ? mergeUndoHints(opRow.prev_json) : [];
         const effects = afterWorkstreamOp(ctx, db, wsRecord, before, hints);
-        res = { result: "undone", githubApplied: result.githubApplied, ...effects };
+        res = { result: "undone", githubApplied: result.githubApplied, ...effects, seq: latestChangeSeq(db) };
       } else {
-        res = {
-          result: "undone",
-          githubApplied: result.githubApplied,
-          rows: deriveNow(ctx, db, keys),
-        };
+        const rows = deriveNow(ctx, db, keys);
+        res = { result: "undone", githubApplied: result.githubApplied, rows, seq: latestChangeSeq(db) };
       }
       return Response.json(res);
     }
