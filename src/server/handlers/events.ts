@@ -1,6 +1,5 @@
 import { changesAfter, latestChangeSeq, oldestChangeSeq } from "../../store/views.ts";
 import type { ServerCtx } from "../ctx.ts";
-import { keepRequestOpen } from "../keep-open.ts";
 import { processState } from "../process-state.ts";
 import { readStatus } from "./status.ts";
 
@@ -207,7 +206,6 @@ export function hubFor(ctx: ServerCtx): EventHub {
 
 /** Opens an SSE stream on `hub` for `req`. */
 export function eventStream(req: Request, hub: EventHub): Response {
-  keepRequestOpen(req);
   const enc = new TextEncoder();
   let end = () => {};
   const stream = new ReadableStream<Uint8Array>({

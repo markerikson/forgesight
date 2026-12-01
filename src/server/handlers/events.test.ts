@@ -258,14 +258,9 @@ describe("EventHub", () => {
 });
 
 describe("eventStream", () => {
-  test("streams SSE with the right headers and disables the idle timeout", async () => {
+  test("streams SSE with the right headers", async () => {
     const { hub } = setup();
-    const timeouts: number[] = [];
-    const req = Object.assign(new Request("http://localhost/api/events"), {
-      runtime: { bun: { server: { timeout: (_req: Request, s: number) => void timeouts.push(s) } } },
-    });
-    const res = eventStream(req, hub);
-    expect(timeouts).toEqual([0]);
+    const res = eventStream(new Request("http://localhost/api/events"), hub);
     expect(res.headers.get("content-type")).toBe("text/event-stream");
     expect(res.headers.get("cache-control")).toBe("no-cache");
     expect(res.headers.get("x-accel-buffering")).toBe("no");
