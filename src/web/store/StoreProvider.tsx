@@ -22,7 +22,8 @@ function mutationPending(state: RootState): boolean {
 }
 
 export const SeedQueries = createSeedQueries<AppSeedEntry, RootState>({
-  upsert: (entries) => api.util.upsertQueryEntries(entries),
+  // A seed landing on an entry that is already fetching leaves that request's status alone; its result still wins.
+  upsert: (entries) => api.util.upsertQueryEntries(entries, { keepRequestState: true }),
   isStale: (state, entry) =>
     mutationPending(state) || (entry.version !== undefined && entry.version < selectSyncSeq(state)),
   applied: (entries) => {

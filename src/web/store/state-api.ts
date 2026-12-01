@@ -290,7 +290,7 @@ export const stateApi = api.injectEndpoints({
         try {
           await queryFulfilled;
         } catch {
-          patch.undo();
+          patch.undo({ ifUnchanged: true });
           dispatch(toastShown("Could not refresh this thread", { kind: "error" }));
         }
       },
