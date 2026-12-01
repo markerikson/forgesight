@@ -2,7 +2,8 @@
 import { groupKey } from "../core/inbox.ts";
 
 const SUBJECT_KEY = /^([^/]+)\/([^#@/]+)([#@])(.+)$/;
-const WORKSTREAM_ID = /^([^/]+)\/([^/:]+:ws:\d+)$/;
+/** A stored workstream (`owner/repo:ws:12`) or a repo's new-issues group (`new-issues:owner/repo`). */
+const WORKSTREAM_ID = /^(?:[^/:]+\/[^/:]+:ws:\d+|new-issues:[^/:]+\/[^/:]+)$/;
 const WORKSTREAM_KEY_PREFIX = groupKey("");
 
 /** `owner/repo#123` → `owner/repo/123`; `owner/repo@<threadId>` → `owner/repo/@<threadId>`. */
@@ -24,13 +25,13 @@ export function parseSubjectRef(segment: string): string | null {
   return null;
 }
 
-/** A workstream id (`owner/repo:ws:12`) from the segments after `/ws/`, or null when they do not form one. */
+/** A workstream id from the segments after `/ws/`, or null when they do not form one. */
 export function parseWorkstreamSegments(segments: readonly string[]): string | null {
   const id = segments.join("/");
   return WORKSTREAM_ID.test(id) ? id : null;
 }
 
-/** `/ws/owner/repo:ws:12`: the workstream id is the rest of the path. */
+/** `/ws/owner/repo:ws:12` or `/ws/new-issues:owner/repo`: the workstream id is the rest of the path. */
 export function workstreamPath(id: string): string {
   return `/ws/${id.split("/").map(encodeSegment).join("/")}`;
 }

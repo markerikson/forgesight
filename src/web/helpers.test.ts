@@ -136,6 +136,7 @@ describe("parseUrlState", () => {
     expect(parseUrlState("/", "?section=bogus&repo=&sel=")).toEqual({});
     expect(parseUrlState("/acme/app/abc", "")).toEqual({});
     expect(parseUrlState("/ws/acme/app", "")).toEqual({});
+    expect(parseUrlState("/ws/new-issues:acme", "")).toEqual({});
     expect(parseUrlState("/acme/app", "")).toEqual({});
   });
 });
@@ -146,6 +147,7 @@ describe("paths", () => {
       ["acme/app#12", "/acme/app/12"],
       ["acme/app@t9", "/acme/app/@t9"],
       ["workstream:acme/app:ws:3", "/ws/acme/app:ws:3"],
+      ["workstream:new-issues:acme/app", "/ws/new-issues:acme/app"],
     ] as const) {
       expect(pathForSelection(key)).toBe(path);
       expect(selectionForPath(path)).toBe(key);
