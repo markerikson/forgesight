@@ -9,6 +9,7 @@ import type { WorkstreamStateRequest, WorkstreamStateResponse } from "../../serv
 import { opLabel, workstreamOpLabel } from "../ops.ts";
 import { api, type InboxArg, subjectPath } from "./api.ts";
 import { replaceRows } from "./inbox-cache.ts";
+import { seqSeen } from "./sync.ts";
 import {
   lingeringDropped,
   lingeringGroupsDropped,
@@ -133,6 +134,7 @@ export const stateApi = api.injectEndpoints({
         const label = opLabel(op, keys.length);
         try {
           const { data } = await queryFulfilled;
+          dispatch(seqSeen(data.seq));
           for (const arg of cachedInboxArgs(getState() as ViewRootState)) {
             dispatch(
               api.util.updateQueryData("getInbox", arg, (draft) =>
@@ -199,6 +201,7 @@ export const stateApi = api.injectEndpoints({
         const label = workstreamOpLabel(op, name);
         try {
           const { data } = await queryFulfilled;
+          dispatch(seqSeen(data.seq));
           for (const arg of cachedInboxArgs(getState() as ViewRootState)) {
             dispatch(
               api.util.updateQueryData("getInbox", arg, (draft) =>
@@ -232,6 +235,7 @@ export const stateApi = api.injectEndpoints({
       async onQueryStarted({ opId }, { dispatch, getState, queryFulfilled }) {
         try {
           const { data } = await queryFulfilled;
+          dispatch(seqSeen(data.seq));
           for (const arg of cachedInboxArgs(getState() as ViewRootState)) {
             dispatch(
               api.util.updateQueryData("getInbox", arg, (draft) =>
@@ -286,7 +290,7 @@ export const stateApi = api.injectEndpoints({
         try {
           await queryFulfilled;
         } catch {
-          patch.undo();
+          patch.undo({ ifUnchanged: true });
           dispatch(toastShown("Could not refresh this thread", { kind: "error" }));
         }
       },

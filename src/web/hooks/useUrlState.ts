@@ -6,11 +6,10 @@ import { inboxSearchParams, parseUrlState } from "../search-params.ts";
 
 export function urlSearchFor(state: ViewRootState): string {
   const sel = selectSelectedRow(state)?.key ?? state.view.selectedKey;
-  // buildSearchParams writes a null value as the string "null", so absent values are left out.
   return `?${inboxSearchParams.buildSearchParams({
     section: state.view.section,
-    ...(state.view.repo ? { repo: state.view.repo } : {}),
-    ...(sel ? { sel } : {}),
+    repo: state.view.repo,
+    sel,
   })}`;
 }
 
