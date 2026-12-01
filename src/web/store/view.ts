@@ -1,7 +1,15 @@
 import { createSelector, createSlice, type PayloadAction, type ThunkAction, type UnknownAction } from "@reduxjs/toolkit";
 import type { InboxPayload, InboxRow, Section } from "../../core/index.ts";
 import { api, POLL_MS } from "./api.ts";
-import { compareRows, entryKey, groupKey, type InboxEntry, type InboxGroup, isGroup } from "../../core/inbox.ts";
+import {
+  compareRows,
+  entryKey,
+  groupKey,
+  type InboxEntry,
+  type InboxGroup,
+  isGroup,
+  listedSection,
+} from "../../core/inbox.ts";
 import { asNavigation } from "./history.ts";
 
 export interface ViewState {
@@ -281,10 +289,6 @@ export const {
 /** Collapsed groups have no id of their own; the first item's timeline id is stable across refetches. */
 export function groupId(subjectKey: string, firstItemId: string): string {
   return `${subjectKey}:${firstItemId}`;
-}
-
-export function inboxArgFor(section: Section) {
-  return { includeHidden: section === "hidden" };
 }
 
 export function filterRows<E extends InboxEntry>(rows: readonly E[], section: Section, repo: string | null): E[] {
@@ -582,15 +586,8 @@ export function settleSelection(): ViewThunk {
 /** Section that lists subject `key` in either loaded inbox, or null when neither has it. */
 export function subjectSection(state: ViewRootState, key: string): Section | null {
   for (const payload of [selectWithoutHidden(state).data, selectWithHidden(state).data]) {
-    for (const entry of payload?.rows ?? []) {
-      if (!isGroup(entry)) {
-        if (entry.key === key) return entry.section;
-        continue;
-      }
-      if (entry.members.some((m) => m.key === key)) return entry.section;
-      const unlisted = entry.unlisted.find((m) => m.key === key);
-      if (unlisted?.why === "hidden" || unlisted?.why === "snoozed") return unlisted.why;
-    }
+    const section = payload ? listedSection(payload.rows, key) : null;
+    if (section !== null) return section;
   }
   return null;
 }

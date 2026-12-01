@@ -2,7 +2,8 @@ import { describe, expect, test } from "bun:test";
 import type { Event } from "../core/index.ts";
 import { describeEvent } from "./events.ts";
 import { avatarUrls, relativeTime, repoShortName, rowByline, stateBadge } from "./format.ts";
-import { urlSearchFor } from "./hooks/useUrlState.ts";
+import { urlForState } from "./hooks/useUrlState.ts";
+import { pathForSelection, selectionForPath } from "./paths.ts";
 import { parseUrlState } from "./search-params.ts";
 import { row, storeWith } from "./store/__fixtures__/inbox.ts";
 import { urlStateRestored } from "./store/view.ts";
@@ -112,28 +113,60 @@ describe("avatarUrls", () => {
 });
 
 describe("parseUrlState", () => {
-  test("reads section, repo and selection", () => {
-    expect(parseUrlState("?section=updates&repo=replayio%2Fbackend&sel=replayio%2Fbackend%2314148")).toEqual({
+  test("reads the selection from the path, section and repo from the search", () => {
+    expect(parseUrlState("/replayio/backend/14148", "?section=updates&repo=replayio%2Fbackend")).toEqual({
       section: "updates",
       repo: "replayio/backend",
       selectedKey: "replayio/backend#14148",
     });
   });
 
-  test("ignores unknown sections and empty values", () => {
-    expect(parseUrlState("?section=bogus&repo=&sel=")).toEqual({});
+  test("reads thread and workstream paths", () => {
+    expect(parseUrlState("/acme/app/@t9", "")).toEqual({ selectedKey: "acme/app@t9" });
+    expect(parseUrlState("/ws/acme/app:ws:3", "")).toEqual({ selectedKey: "workstream:acme/app:ws:3" });
+    expect(parseUrlState("/ws/acme/app%3Aws%3A3", "")).toEqual({ selectedKey: "workstream:acme/app:ws:3" });
+  });
+
+  test("falls back to an old ?sel=, which the path overrides", () => {
+    expect(parseUrlState("/", "?sel=replayio%2Fbackend%2314148")).toEqual({ selectedKey: "replayio/backend#14148" });
+    expect(parseUrlState("/acme/app/2", "?sel=acme%2Fapp%231")).toEqual({ selectedKey: "acme/app#2" });
+  });
+
+  test("ignores unknown sections, empty values and paths that name nothing", () => {
+    expect(parseUrlState("/", "?section=bogus&repo=&sel=")).toEqual({});
+    expect(parseUrlState("/acme/app/abc", "")).toEqual({});
+    expect(parseUrlState("/ws/acme/app", "")).toEqual({});
+    expect(parseUrlState("/ws/new-issues:acme", "")).toEqual({});
+    expect(parseUrlState("/acme/app", "")).toEqual({});
   });
 });
 
-describe("urlSearchFor", () => {
-  test("leaves out an unset repo and selection", () => {
-    expect(urlSearchFor(storeWith([]).getState())).toBe("?section=waiting");
+describe("paths", () => {
+  test("maps list keys to paths and back", () => {
+    for (const [key, path] of [
+      ["acme/app#12", "/acme/app/12"],
+      ["acme/app@t9", "/acme/app/@t9"],
+      ["workstream:acme/app:ws:3", "/ws/acme/app:ws:3"],
+      ["workstream:new-issues:acme/app", "/ws/new-issues:acme/app"],
+    ] as const) {
+      expect(pathForSelection(key)).toBe(path);
+      expect(selectionForPath(path)).toBe(key);
+    }
+    expect(pathForSelection(null)).toBe("/");
+  });
+});
+
+describe("urlForState", () => {
+  test("leaves out the default section, an unset repo and an unset selection", () => {
+    expect(urlForState(storeWith([]).getState())).toBe("/");
   });
 
   test("round-trips through parseUrlState", () => {
     const store = storeWith([row("acme/app#1", "updates")]);
     store.dispatch(urlStateRestored({ section: "updates", repo: "acme/app", selectedKey: "acme/app#1" }));
-    expect(parseUrlState(urlSearchFor(store.getState()))).toEqual({
+    const url = new URL(urlForState(store.getState()), "http://localhost");
+    expect(url.pathname).toBe("/acme/app/1");
+    expect(parseUrlState(url.pathname, url.search)).toEqual({
       section: "updates",
       repo: "acme/app",
       selectedKey: "acme/app#1",

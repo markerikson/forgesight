@@ -2,19 +2,8 @@ import { createApi, fetchBaseQuery } from "@reduxjs/toolkit/query/react";
 import { type InboxPayload, isGroup, type SubjectDetail } from "../../core/index.ts";
 import type { StatusPayload } from "../../server/handlers/status.ts";
 import type { WorkstreamsResponse } from "../../server/handlers/workstreams.ts";
-
-export interface InboxArg {
-  includeHidden: boolean;
-}
-
-/** `owner/repo#123` → `owner/repo/123`; `owner/repo@<threadId>` → `owner/repo/@<threadId>`. */
-export function subjectPath(key: string): string {
-  const match = /^([^/]+)\/([^#@]+)([#@])(.+)$/.exec(key);
-  if (!match) throw new Error(`Bad subject key: ${key}`);
-  const [, owner = "", repo = "", sep, rest = ""] = match;
-  const last = sep === "#" ? rest : `@${rest}`;
-  return [owner, repo, last].map(encodeURIComponent).join("/");
-}
+import { subjectPath } from "../paths.ts";
+import type { InboxArg } from "./inbox-arg.ts";
 
 export const api = createApi({
   baseQuery: fetchBaseQuery({ baseUrl: "/api" }),
