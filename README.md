@@ -70,6 +70,10 @@ The worker reads config at startup. Restart it after editing.
 
 The left sidebar lists the sections and your repos with counts. Click a repo to filter to it. The middle column lists threads. The right pane previews the selected thread: its activity grouped into rounds, the PR or issue description, linked PRs and issues, and any review bot findings. Bot comments are collapsed into one line per group; press `x` to expand them.
 
+The preview starts in "New only" mode. Comments you've already seen fold down to a header line or an "N earlier comments" line, and new comments are highlighted below a "Last visit" marker. Old comments that were edited since your last visit are tagged. Press `]` and `[` to jump between new comments, and `c` to switch between new only and all comments. On long threads, older comments may not be loaded yet; click Load to fetch the full timeline.
+
+Each thread and workstream has its own URL (`/owner/repo/123`, `/ws/...`), so you can bookmark it or open it in a new tab.
+
 ### Sections
 
 | Section | What lands there |
@@ -102,6 +106,8 @@ Navigation:
 | `j` / `k` (or arrows) | Next / previous thread |
 | `Space` | Next thread |
 | `n` / `p` | Next (older) / previous round in the preview |
+| `]` / `[` | Next / previous new comment |
+| `c` | New only: fold old comments, or show all |
 | `o` or `Enter` | Open on GitHub |
 | `x` | Expand or collapse bot groups in the focused round |
 | `g w`, `g u`, `g s`, `g h` | Go to Waiting, Updates, Snoozed, Hidden |
