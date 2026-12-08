@@ -24,10 +24,11 @@ export function jumpToNewComment(direction: 1 | -1): boolean {
     direction === 1
       ? targets.findIndex((el) => offset(el) > MARGIN + 1)
       : targets.findLastIndex((el) => offset(el) < MARGIN - 1);
-  // Near the end of the pane the last jump could not scroll its target to the top, so the same
-  // target would be found again.
+  // At the bottom of the pane the last jump could not scroll its target to the top, so the same
+  // target would be found again. Anywhere else, the user may have scrolled back up since.
   const last = lastTarget ? targets.indexOf(lastTarget) : -1;
-  if (direction === 1 && index !== -1 && last >= index) index = last + 1;
+  const atEnd = pane.scrollTop + pane.clientHeight >= pane.scrollHeight - 1;
+  if (direction === 1 && atEnd && index !== -1 && last >= index) index = last + 1;
   const target = targets[index];
   if (!target) return false;
   lastTarget = target;

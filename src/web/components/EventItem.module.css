@@ -34,6 +34,13 @@
   font: inherit;
   text-align: left;
   cursor: pointer;
+  display: flex;
+}
+
+.snippetText {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .snippet:hover,
@@ -42,6 +49,8 @@
 }
 
 .replyCount {
+  flex: none;
+  white-space: pre;
   color: var(--fg-fade);
 }
 

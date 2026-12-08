@@ -115,11 +115,10 @@ export function EventItem({ event, now, withBody, answer = false, fold, clamp = 
         </span>
         {folded ? (
           <button type="button" className={`${styles.what} ${styles.snippet}`} onClick={fold.onToggle}>
-            {text ? firstLine(text) : describeEvent(event)}
+            <span className={styles.snippetText}>{text ? firstLine(text) : describeEvent(event)}</span>
             {fold.replyCount ? (
               <span className={styles.replyCount}>
-                {" "}
-                · {fold.replyCount} {fold.replyCount === 1 ? "reply" : "replies"}
+                {" "}· {fold.replyCount} {fold.replyCount === 1 ? "reply" : "replies"}
               </span>
             ) : null}
           </button>
