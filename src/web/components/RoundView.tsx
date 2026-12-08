@@ -1,6 +1,15 @@
-import { Fragment, useMemo } from "react";
+import { Fragment, type ReactNode, useMemo } from "react";
 import type { Round, RoundEntry, SubjectKind } from "../../core/index.ts";
-import { canFocus, entryId, type FocusItem, focusEntries, hasBody, lastVisitIndex, newCommentCount } from "../focus.ts";
+import {
+  canFocus,
+  editedSinceVisit,
+  entryId,
+  type FocusItem,
+  focusEntries,
+  hasBody,
+  lastVisitIndex,
+  newCommentCount,
+} from "../focus.ts";
 import { relativeTime } from "../format.ts";
 import { jumpToNewComment } from "../jump.ts";
 import { useAppDispatch, useAppSelector } from "../store/hooks.ts";
@@ -20,6 +29,8 @@ interface Props {
   lastVisitAt: string | null;
   /** Comment id of a discussion's chosen answer. */
   answerId?: string | null;
+  /** Shown before the entries: the oldest round's line about comments not loaded yet. */
+  earlier?: ReactNode;
 }
 
 export function roundDomId(subjectKey: string, index: number): string {
@@ -30,9 +41,17 @@ interface ItemProps {
   subjectKey: string;
   now: number | null;
   answerId: string | null;
+  lastVisitAt: string | null;
 }
 
-function Entry({ entry, subjectKey, now, answerId, clamp = false }: ItemProps & { entry: RoundEntry; clamp?: boolean }) {
+function Entry({
+  entry,
+  subjectKey,
+  now,
+  answerId,
+  lastVisitAt,
+  clamp = false,
+}: ItemProps & { entry: RoundEntry; clamp?: boolean }) {
   if (entry.type === "group") return <CollapsedGroup subjectKey={subjectKey} group={entry.group} now={now} />;
   return (
     <EventItem
@@ -40,6 +59,7 @@ function Entry({ entry, subjectKey, now, answerId, clamp = false }: ItemProps & 
       now={now}
       withBody={entry.event.level === "show"}
       answer={answerId !== null && entry.event.id === answerId}
+      edited={editedSinceVisit(entry.event, lastVisitAt)}
       clamp={clamp}
     />
   );
@@ -51,7 +71,13 @@ function OldEntry({ entry, ...props }: ItemProps & { entry: RoundEntry }) {
   return <Entry {...props} entry={entry} />;
 }
 
-function Header({ item, subjectKey, now, answerId }: ItemProps & { item: Extract<FocusItem, { kind: "header" }> }) {
+function Header({
+  item,
+  subjectKey,
+  now,
+  answerId,
+  lastVisitAt,
+}: ItemProps & { item: Extract<FocusItem, { kind: "header" }> }) {
   const dispatch = useAppDispatch();
   const id = commentId(subjectKey, item.event.id);
   const expanded = useAppSelector((state) => state.view.expandedGroups.includes(id));
@@ -67,11 +93,19 @@ function Header({ item, subjectKey, now, answerId }: ItemProps & { item: Extract
         now={now}
         withBody
         answer={answerId !== null && item.event.id === answerId}
+        edited={editedSinceVisit(item.event, lastVisitAt)}
         fold={fold}
       />
       {expanded &&
         item.replies.map((reply) => (
-          <Entry key={entryId(reply)} entry={reply} subjectKey={subjectKey} now={now} answerId={answerId} />
+          <Entry
+            key={entryId(reply)}
+            entry={reply}
+            subjectKey={subjectKey}
+            now={now}
+            answerId={answerId}
+            lastVisitAt={lastVisitAt}
+          />
         ))}
     </>
   );
@@ -128,7 +162,17 @@ function itemKey(item: FocusItem): string {
   }
 }
 
-export function RoundView({ subjectKey, kind, round, index, focused, now, lastVisitAt, answerId = null }: Props) {
+export function RoundView({
+  subjectKey,
+  kind,
+  round,
+  index,
+  focused,
+  now,
+  lastVisitAt,
+  answerId = null,
+  earlier = null,
+}: Props) {
   const dispatch = useAppDispatch();
   const focusNew = useAppSelector((state) => state.view.focusNew);
   const label = round.startLabel ?? (round.startedBy ? "New round" : "Earlier");
@@ -143,7 +187,7 @@ export function RoundView({ subjectKey, kind, round, index, focused, now, lastVi
   );
   const boundary = lastVisitAt === null ? -1 : lastVisitIndex(kind, round.entries);
   const boundaryId = boundary === -1 ? null : entryId(round.entries[boundary]!);
-  const props = { subjectKey, now, answerId };
+  const props = { subjectKey, now, answerId, lastVisitAt };
 
   return (
     <section
@@ -177,6 +221,7 @@ export function RoundView({ subjectKey, kind, round, index, focused, now, lastVi
         )}
       </header>
       <div className={styles.entries}>
+        {earlier}
         {items.map((item) => {
           const key = itemKey(item);
           return (

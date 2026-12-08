@@ -96,6 +96,16 @@
   box-shadow: inset 2px 0 0 var(--success);
 }
 
+.editedTag {
+  margin-left: 4px;
+  padding: 0 4px;
+  border: 1px solid var(--new);
+  border-radius: var(--radius);
+  color: var(--new);
+  font-size: 11px;
+  font-weight: normal;
+}
+
 .answerTag {
   margin-left: 4px;
   padding: 0 4px;

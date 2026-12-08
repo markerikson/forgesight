@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { type BudgetState, type WorkClass, decideAllowed } from "./budget.ts";
+import { type BudgetBlock, type BudgetState, type WorkClass, budgetBlock, decideAllowed } from "./budget.ts";
 
 const now = new Date("2026-11-23T12:00:00Z");
 const later = new Date("2026-11-23T12:30:00Z");
@@ -32,5 +32,18 @@ describe("decideAllowed", () => {
     ["paused overrides everything", { spend: 1000, pausedUntil: later }, []],
   ])("%s", (_name, overrides, expected) => {
     expect([...decideAllowed(state(overrides), now)].sort()).toEqual([...expected].sort());
+  });
+});
+
+describe("budgetBlock", () => {
+  test.each<[string, Partial<BudgetState>, WorkClass, BudgetBlock | null]>([
+    ["allowed", {}, "enrich", null],
+    ["over our hourly cap", { spend: 1000 }, "enrich", { reason: "hourlyCap", until: null }],
+    ["paused", { spend: 1000, pausedUntil: later }, "enrich", { reason: "rateLimited", until: later.toISOString() }],
+    ["GitHub quota spent", { remaining: { remaining: 0, resetAt: later } }, "writeback", { reason: "githubQuota", until: later.toISOString() }],
+    ["GitHub quota low", { remaining: { remaining: 10, resetAt: later } }, "enrich", { reason: "githubQuota", until: later.toISOString() }],
+    ["GitHub quota low leaves writeback alone", { remaining: { remaining: 10, resetAt: later } }, "writeback", null],
+  ])("%s", (_name, overrides, workClass, expected) => {
+    expect(budgetBlock(state(overrides), now, workClass)).toEqual(expected);
   });
 });

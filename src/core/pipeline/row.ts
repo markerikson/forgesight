@@ -77,6 +77,13 @@ function omitted(raw: Raw | null, events: ViewEvent[]): { comments: number; repl
   return { comments, replies };
 }
 
+/** Issue and PR comments GitHub counts but the stored timeline lacks; null when the count was not fetched. */
+function unloadedComments(raw: Raw | null, events: ViewEvent[]): number | null {
+  const total = obj(raw?.comments)?.totalCount;
+  if (typeof total !== "number") return null;
+  return Math.max(0, total - events.filter((e) => e.data.typename === "IssueComment").length);
+}
+
 function discussionInfo(raw: Raw | null, events: ViewEvent[]): DiscussionInfo {
   const category = obj(raw?.category);
   const missing = omitted(raw, events);
@@ -109,6 +116,7 @@ export function buildHeader(
   const raw = obj(subject.raw);
   const author = obj(raw?.author);
   const latestHuman = events.findLast((e) => e.actor !== null && !e.actor.isBot && !isMe(e.actor.login, me));
+  const unloaded = subject.kind === "discussion" ? null : unloadedComments(raw, events);
   return {
     key: subject.subjectKey,
     repo: subject.repo,
@@ -130,6 +138,7 @@ export function buildHeader(
       .map((n) => str(n.name))
       .filter((n) => n !== null),
     enrichError: subject.enrichError,
+    ...(unloaded ? { unloadedComments: unloaded } : {}),
     ...(subject.kind === "discussion" && { discussion: discussionInfo(raw, events) }),
   };
 }

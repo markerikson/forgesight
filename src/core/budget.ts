@@ -62,3 +62,27 @@ export function decideAllowed(state: BudgetState, now: Date): Set<WorkClass> {
   }
   return new Set(allowed);
 }
+
+/**
+ * Why the governor holds back a work class: a secondary rate limit, GitHub's own counter running
+ * low, or our hourly cap. `until` is when the limit lifts, when known.
+ */
+export interface BudgetBlock {
+  reason: "rateLimited" | "githubQuota" | "hourlyCap";
+  until: string | null;
+}
+
+/** Why `workClass` may not spend right now, or null when it may. */
+export function budgetBlock(state: BudgetState, now: Date, workClass: WorkClass): BudgetBlock | null {
+  if (decideAllowed(state, now).has(workClass)) return null;
+  if (state.pausedUntil && now < state.pausedUntil) {
+    return { reason: "rateLimited", until: state.pausedUntil.toISOString() };
+  }
+  const { remaining } = state;
+  if (remaining && now < remaining.resetAt) {
+    const githubLow =
+      remaining.remaining <= 0 || (remaining.remaining < LOW_REMAINING && !ESSENTIAL_CLASSES.includes(workClass));
+    if (githubLow) return { reason: "githubQuota", until: remaining.resetAt.toISOString() };
+  }
+  return { reason: "hourlyCap", until: null };
+}

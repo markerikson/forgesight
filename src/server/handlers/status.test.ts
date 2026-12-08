@@ -110,6 +110,16 @@ describe("statusHandler", () => {
     expect((await status(c)).outbox.dryRun).toBe(false);
   });
 
+  test("reports why urgent fetches wait on the budget, ignoring unreadable values", async () => {
+    const c = ctx();
+    expect((await status(c)).enrichBlocked).toBeNull();
+    const block = { reason: "githubQuota", until: "2026-11-23T12:30:00.000Z" } as const;
+    setMeta(c.db, "enrich.blocked", JSON.stringify(block), NOW.toISOString());
+    expect((await status(c)).enrichBlocked).toEqual(block);
+    setMeta(c.db, "enrich.blocked", JSON.stringify({ reason: "other" }), NOW.toISOString());
+    expect((await status(c)).enrichBlocked).toBeNull();
+  });
+
   test("passes the config error through", async () => {
     const s = await status({ ...ctx(), configError: "bad yaml" });
     expect(s.configError).toBe("bad yaml");

@@ -50,6 +50,8 @@ export interface SubjectRecord {
   priority: number;
   enrichError: string | null;
   enrichAttempts: number;
+  /** The user asked for earlier comments; the next fetch reads the whole timeline. */
+  historyRequestedAt: string | null;
   raw: unknown;
 }
 
@@ -116,6 +118,8 @@ export interface EnrichmentResult {
    * The next fetch asks for items since a few minutes before it (see `timelineSince`).
    */
   timelineSyncedUntil: string | null;
+  /** The fetch read the whole timeline because earlier comments were requested; clears the request. */
+  historyLoaded?: true;
 }
 
 /** User state for a subject. Web writes; the poller only seeds `dismissedAt` during backfill, never `readAt`. */

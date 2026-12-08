@@ -2,7 +2,7 @@ import { Fragment, useEffect, useRef, useState } from "react";
 import { hiddenReason, type InboxRow, type SubjectDetail, type SubjectHeader } from "../../core/index.ts";
 import { isNewIssuesGroup } from "../../core/inbox.ts";
 import { useNow } from "../hooks/useNow.ts";
-import { REASON_LABELS, relativeTime } from "../format.ts";
+import { budgetWaitText, REASON_LABELS, relativeTime } from "../format.ts";
 import { canFocus, lastVisitIndex } from "../focus.ts";
 import { PREVIEW_SCROLL_ATTR, PREVIEW_TOP_ATTR } from "../jump.ts";
 import { keepNewFlags } from "../new-flags.ts";
@@ -19,7 +19,7 @@ import {
 } from "../store/actions.ts";
 import { useGetStatusQuery, useGetSubjectQuery, useGetWorkstreamsQuery } from "../store/api.ts";
 import { useAppDispatch, useAppSelector } from "../store/hooks.ts";
-import { applyState, openSubject, refreshSubject } from "../store/state-api.ts";
+import { applyState, loadHistory, openSubject, refreshSubject } from "../store/state-api.ts";
 import { groupOpened, rowRead, selectGroupOf, selectSelectedGroup, selectSelectedRow } from "../store/view.ts";
 import { Avatar } from "./Avatar.tsx";
 import { CiDot, DraftBadge, ReviewBadge, StateIcon } from "./Badges.tsx";
@@ -134,7 +134,10 @@ export function Preview() {
     );
   }
   const subject = readingBase?.key === loaded.key ? keepNewFlags(readingBase, loaded, me) : loaded;
-  return <SubjectPane subject={subject} row={row} stalled={subject.fetching && workerDown} />;
+  const stalled = subject.fetching && workerDown;
+  const waiting =
+    subject.fetching && !workerDown && status?.enrichBlocked ? budgetWaitText(status.enrichBlocked) : null;
+  return <SubjectPane subject={subject} row={row} stalled={stalled} waiting={waiting} />;
 }
 
 interface ActionBarProps {
@@ -143,9 +146,10 @@ interface ActionBarProps {
   subject?: SubjectDetail;
   /** The subject is waiting on a fetch, but the worker that would run it isn't running. */
   stalled?: boolean;
+  waiting?: string | null;
 }
 
-function ActionBar({ row, url, subject, stalled = false }: ActionBarProps) {
+function ActionBar({ row, url, subject, stalled = false, waiting = null }: ActionBarProps) {
   const dispatch = useAppDispatch();
   const [muteMenu, setMuteMenu] = useState(false);
   const muted = isMuted(row);
@@ -205,7 +209,7 @@ function ActionBar({ row, url, subject, stalled = false }: ActionBarProps) {
       {subject?.refreshable && (
         <button
           type="button"
-          title={stalled ? "The worker isn't running" : "Fetch this thread from GitHub now"}
+          title={stalled ? "The worker isn't running" : (waiting ?? "Fetch this thread from GitHub now")}
           disabled={subject.fetching}
           onClick={() => dispatch(refreshSubject(row.key))}
         >
@@ -257,7 +261,38 @@ function AddToWorkstream({ header }: { header: SubjectHeader }) {
   );
 }
 
-function SubjectPane({ subject, row, stalled }: { subject: SubjectDetail; row: InboxRow; stalled: boolean }) {
+/** Comments from before the stored timeline, which GitHub counts but the preview cannot show yet. */
+function UnloadedComments({ subject, waiting }: { subject: SubjectDetail; waiting: string | null }) {
+  const dispatch = useAppDispatch();
+  const count = subject.header.unloadedComments ?? 0;
+  if (count === 0) return null;
+  const url = subject.githubUrl ?? subject.header.url;
+  return (
+    <div className={styles.unloaded}>
+      <span>
+        {count} earlier {count === 1 ? "comment" : "comments"} not loaded
+      </span>
+      {subject.historyLoading ? (
+        <span className={styles.unloadedBusy}>{waiting ? `Loading, ${waiting}` : "Loading…"}</span>
+      ) : (
+        <button type="button" disabled={subject.fetching} onClick={() => dispatch(loadHistory(subject.key))}>
+          Load
+        </button>
+      )}
+      {url && <GitHubIcon url={url} />}
+    </div>
+  );
+}
+
+interface SubjectPaneProps {
+  subject: SubjectDetail;
+  row: InboxRow;
+  stalled: boolean;
+  /** Why the worker is holding back this subject's fetch, such as a spent GitHub budget. */
+  waiting: string | null;
+}
+
+function SubjectPane({ subject, row, stalled, waiting }: SubjectPaneProps) {
   const roundIndex = useAppSelector((state) => state.view.roundIndex);
   const now = useNow();
   const focusNew = useAppSelector((state) => state.view.focusNew);
@@ -273,8 +308,8 @@ function SubjectPane({ subject, row, stalled }: { subject: SubjectDetail; row: I
   return (
     <section className={styles.preview} aria-label="Preview" {...{ [PREVIEW_SCROLL_ATTR]: "" }}>
       <div className={styles.top} {...{ [PREVIEW_TOP_ATTR]: "" }}>
-        <ActionBar row={row} url={subject.githubUrl ?? subject.header.url} subject={subject} stalled={stalled} />
-        <Header header={subject.header} subject={subject} stalled={stalled} />
+        <ActionBar row={row} url={subject.githubUrl ?? subject.header.url} subject={subject} stalled={stalled} waiting={waiting} />
+        <Header header={subject.header} subject={subject} stalled={stalled} waiting={waiting} />
       </div>
       {subject.workstream && <StackBox workstream={subject.workstream} subjectKey={subject.key} />}
       {subject.linked && <LinkedSubjects linked={subject.linked} repo={subject.header.repo} />}
@@ -285,7 +320,9 @@ function SubjectPane({ subject, row, stalled }: { subject: SubjectDetail; row: I
           {stalled
             ? "Waiting for the worker to start, so it can load this thread from GitHub."
             : subject.fetching
-              ? "Loading from GitHub…"
+              ? waiting
+                ? `Loading from GitHub, ${waiting}.`
+                : "Loading from GitHub…"
               : "No activity stored yet."}
         </p>
       )}
@@ -312,6 +349,7 @@ function SubjectPane({ subject, row, stalled }: { subject: SubjectDetail; row: I
               focused={index === focused}
               now={now}
               answerId={subject.header.discussion?.answerId ?? null}
+              earlier={index === subject.rounds.length - 1 ? <UnloadedComments subject={subject} waiting={waiting} /> : null}
             />
           </Fragment>
         );
@@ -320,7 +358,14 @@ function SubjectPane({ subject, row, stalled }: { subject: SubjectDetail; row: I
   );
 }
 
-function Header({ header, subject, stalled }: { header: SubjectHeader; subject: SubjectDetail; stalled: boolean }) {
+interface HeaderProps {
+  header: SubjectHeader;
+  subject: SubjectDetail;
+  stalled: boolean;
+  waiting: string | null;
+}
+
+function Header({ header, subject, stalled, waiting }: HeaderProps) {
   const url = subject.githubUrl ?? header.url;
   const notifiedFor = subject.reason !== "subscribed" ? subject.reason : null;
   const reasons = subject.fetching ? subject.reasons.filter((reason) => reason !== "notEnriched") : subject.reasons;
@@ -356,7 +401,7 @@ function Header({ header, subject, stalled }: { header: SubjectHeader; subject: 
       </div>
       {(reasons.length > 0 || notifiedFor || subject.fetching || hiddenWhy) && (
         <div className={styles.meta}>
-          {subject.fetching && <span className={styles.reason}>{stalled ? "worker not running" : "loading…"}</span>}
+          {subject.fetching && <span className={styles.reason}>{stalled ? "worker not running" : (waiting ?? "loading…")}</span>}
           {hiddenWhy && <span className={styles.hiddenWhy}>Hidden: {hiddenWhy}</span>}
           {notifiedFor && <span className={styles.reason}>notified: {notifiedFor.replaceAll("_", " ")}</span>}
           {reasons.map((reason) => (

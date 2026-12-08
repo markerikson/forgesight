@@ -29,7 +29,7 @@ export { closeText, typenameLabel } from "./text.ts";
 export { linkName } from "../links.ts";
 
 /** Bump when derive output changes so every stored view is recomputed. */
-export const PIPELINE_VERSION = 5;
+export const PIPELINE_VERSION = 6;
 
 export interface DeriveInput {
   subject: SubjectRecord;

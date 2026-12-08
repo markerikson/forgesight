@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { RoundEntry, ViewEvent } from "../core/index.ts";
-import { canFocus, type FocusItem, focusEntries, newCommentCount } from "./focus.ts";
+import { canFocus, editedSinceVisit, type FocusItem, focusEntries, newCommentCount } from "./focus.ts";
 
 function comment(id: string, isNew: boolean, replyTo?: string): RoundEntry {
   const event: ViewEvent = {
@@ -107,4 +107,14 @@ test("nothing to fold on a first visit, or when everything or nothing is new", (
   expect(canFocus([comment("c1", true), comment("c2", true)], VISIT)).toBe(false);
   expect(canFocus([comment("c1", false), comment("c2", false)], VISIT)).toBe(false);
   expect(canFocus([group("ref", false), comment("c2", true)], VISIT)).toBe(false);
+});
+
+test("an old comment edited after the last visit is marked edited; new ones are not", () => {
+  const old = (comment("a", false) as { event: ViewEvent }).event;
+  const edited = { ...old, data: { ...old.data, editedAt: "2026-10-05T00:00:00Z" } };
+  expect(editedSinceVisit(edited, VISIT)).toBe(true);
+  expect(editedSinceVisit({ ...edited, data: { ...old.data, editedAt: "2026-09-05T00:00:00Z" } }, VISIT)).toBe(false);
+  expect(editedSinceVisit({ ...edited, isNew: true }, VISIT)).toBe(false);
+  expect(editedSinceVisit(edited, null)).toBe(false);
+  expect(editedSinceVisit(old, VISIT)).toBe(false);
 });

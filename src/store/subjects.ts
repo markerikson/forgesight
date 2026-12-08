@@ -105,7 +105,8 @@ export function saveEnrichment(db: Database, result: EnrichmentResult, now: stri
            node_id = ?, state = ?, author = ?, head_ref = ?, base_ref = ?, head_sha = ?,
            base_sha = ?, updated_at = ?, raw_json = ?,
            timeline_synced_until = COALESCE(?, timeline_synced_until),
-           dirty_at = NULL, priority = 0, enrich_error = NULL, enrich_attempts = 0
+           dirty_at = NULL, priority = 0, enrich_error = NULL, enrich_attempts = 0,
+           history_requested_at = CASE WHEN ? THEN NULL ELSE history_requested_at END
          WHERE subject_key = ?`,
       )
       .run(
@@ -119,13 +120,17 @@ export function saveEnrichment(db: Database, result: EnrichmentResult, now: stri
         s.updatedAt,
         toJson(s.raw),
         result.timelineSyncedUntil,
+        bool(result.historyLoaded === true),
         key,
       );
     if (updated.changes === 0) throw new Error(`saveEnrichment: unknown subject ${key}`);
 
+    // Comments are re-read on later fetches, so a stored comment takes its edited body.
     const insertItem = db.query(
       `INSERT INTO timeline_items (node_id, subject_key, typename, created_at, raw_json, fetched_at)
-       VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (node_id) DO NOTHING`,
+       VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (node_id) DO UPDATE SET raw_json = excluded.raw_json
+       WHERE timeline_items.typename IN ('IssueComment', 'DiscussionComment')
+         AND timeline_items.raw_json IS NOT excluded.raw_json`,
     );
     for (const item of result.timelineItems) {
       insertItem.run(item.nodeId, key, item.typename, item.createdAt, toJson(item.raw), now);
@@ -190,6 +195,14 @@ export function recordNotFound(db: Database, key: string): void {
     `UPDATE subjects SET enrich_error = 'not_found', enrich_attempts = enrich_attempts + 1, dirty_at = NULL, priority = 0
      WHERE subject_key = ?`,
   ).run(key);
+}
+
+/** Asks the next fetch of `key` to read its whole timeline. A request already pending keeps its time. */
+export function requestHistory(db: Database, key: string, now: string): void {
+  db.query("UPDATE subjects SET history_requested_at = COALESCE(history_requested_at, ?) WHERE subject_key = ?").run(
+    now,
+    key,
+  );
 }
 
 /** Takes subjects off the queue without enriching them (kinds that are never enriched). */

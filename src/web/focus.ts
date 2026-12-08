@@ -1,4 +1,5 @@
 import type { RoundEntry, SubjectKind, ViewEvent } from "../core/index.ts";
+import { isAfter } from "../core/pipeline/time.ts";
 
 /**
  * One line of a round in "new only" mode. `full` renders the entry as today; `context` marks an
@@ -40,6 +41,12 @@ export function hasBody(entry: RoundEntry): entry is { type: "event"; event: Vie
 function isReply(entry: RoundEntry): boolean {
   if (entry.type === "event") return entry.event.data.replyTo !== undefined;
   return entry.group.items.length > 0 && entry.group.items.every((item) => item.data.replyTo !== undefined);
+}
+
+/** An old comment whose body changed after the last visit. New comments need no extra marker. */
+export function editedSinceVisit(event: ViewEvent, lastVisitAt: string | null): boolean {
+  const editedAt = event.data.editedAt;
+  return !event.isNew && lastVisitAt !== null && editedAt !== undefined && isAfter(editedAt, lastVisitAt);
 }
 
 /** True when "new only" mode would fold something in these entries. */

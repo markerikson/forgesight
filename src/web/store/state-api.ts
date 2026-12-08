@@ -275,25 +275,27 @@ export const stateApi = api.injectEndpoints({
     refresh: build.mutation<void, void>({
       query: () => ({ url: "refresh", method: "POST" }),
     }),
-    refreshSubject: build.mutation<RefreshResponse, { key: SubjectKey; ifNeeded?: boolean }>({
-      query: ({ key, ifNeeded }) => ({
-        url: `subjects/${subjectPath(key)}/refresh${ifNeeded ? "?ifNeeded=1" : ""}`,
+    refreshSubject: build.mutation<RefreshResponse, { key: SubjectKey; ifNeeded?: boolean; history?: boolean }>({
+      query: ({ key, ifNeeded, history }) => ({
+        url: `subjects/${subjectPath(key)}/refresh${ifNeeded ? "?ifNeeded=1" : history ? "?history=1" : ""}`,
         method: "POST",
       }),
       // The preview polls the subject while it is fetching, and the worker's change event
       // refetches it once the fetch lands.
-      async onQueryStarted({ key, ifNeeded }, { dispatch, queryFulfilled }) {
+      async onQueryStarted({ key, ifNeeded, history }, { dispatch, queryFulfilled }) {
         if (ifNeeded) return;
         const patch = dispatch(
           api.util.updateQueryData("getSubject", key, (draft) => {
             draft.fetching = true;
+            if (history) draft.historyLoading = true;
           }),
         );
         try {
           await queryFulfilled;
         } catch {
           patch.undo({ ifUnchanged: true });
-          dispatch(toastShown("Could not refresh this thread", { kind: "error" }));
+          const message = history ? "Could not load earlier comments" : "Could not refresh this thread";
+          dispatch(toastShown(message, { kind: "error" }));
         }
       },
     }),
@@ -345,6 +347,14 @@ export function undoLatest(): ViewThunk {
 export function refreshSubject(key: SubjectKey): ViewThunk {
   return (dispatch) => {
     const request = dispatch(stateApi.endpoints.refreshSubject.initiate({ key }));
+    void request.then(() => request.reset());
+  };
+}
+
+/** Fetches the subject's whole timeline, for comments from before the stored window. */
+export function loadHistory(key: SubjectKey): ViewThunk {
+  return (dispatch) => {
+    const request = dispatch(stateApi.endpoints.refreshSubject.initiate({ key, history: true }));
     void request.then(() => request.reset());
   };
 }

@@ -29,6 +29,8 @@ export interface EnrichSubject {
   kind: "pr" | "issue" | "discussion";
   number: number;
   since: string | null;
+  /** Earlier comments were requested, so `since` is null to read the whole timeline. */
+  history?: true;
 }
 
 export interface EnrichBatchInput {
@@ -69,12 +71,12 @@ interface BatchData {
 /** What to fetch for a stored subject. Null for kinds that are never enriched. */
 export function enrichSubjectFor(subject: SubjectRecord, dismissedAt: string | null, now: Date): EnrichSubject | null {
   if (subject.kind === "other" || subject.number === null) return null;
-  return {
-    subjectKey: subject.subjectKey,
-    kind: subject.kind,
-    number: subject.number,
-    since: timelineSince({ timelineSyncedUntil: subject.timelineSyncedUntil, dismissedAt, now }),
-  };
+  const base = { subjectKey: subject.subjectKey, kind: subject.kind, number: subject.number };
+  // Discussions always fetch their newest comments whole; they have no timeline to rewind.
+  if (subject.historyRequestedAt !== null && subject.kind !== "discussion") {
+    return { ...base, since: null, history: true };
+  }
+  return { ...base, since: timelineSince({ timelineSyncedUntil: subject.timelineSyncedUntil, dismissedAt, now }) };
 }
 
 function messageOf(errors: GqlErrorEntry[]): string {
@@ -237,6 +239,7 @@ export async function enrichRepoBatch(deps: EnrichBatchDeps, input: EnrichBatchI
             timelineSyncedUntil: startedAt,
           };
           if (parsed.reviewThreads) enrichment.reviewThreads = parsed.reviewThreads;
+          if (subject.history) enrichment.historyLoaded = true;
           outcomes.push({ kind: "ok", subjectKey: subject.subjectKey, result: enrichment });
         } catch (error) {
           if (isFatal(error)) throw error;

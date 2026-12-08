@@ -48,6 +48,7 @@ export interface SubjectRow {
   priority: number;
   enrich_error: string | null;
   enrich_attempts: number;
+  history_requested_at: string | null;
   raw_json: string | null;
 }
 
@@ -190,6 +191,7 @@ export function subjectFromRow(r: SubjectRow): SubjectRecord {
     priority: r.priority,
     enrichError: r.enrich_error,
     enrichAttempts: r.enrich_attempts,
+    historyRequestedAt: r.history_requested_at,
     raw: r.raw_json === null ? null : parseJson(r.raw_json),
   };
 }

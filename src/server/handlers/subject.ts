@@ -10,7 +10,7 @@ import {
 } from "../../core/index.ts";
 import type { SubjectKey, SubjectRecord } from "../../core/types.ts";
 import { latestWorkstreamSummaries } from "../../store/llm.ts";
-import { getSubject, markDirty } from "../../store/subjects.ts";
+import { getSubject, markDirty, requestHistory } from "../../store/subjects.ts";
 import { threadsForSubject } from "../../store/threads.ts";
 import { getView } from "../../store/views.ts";
 import { getWorkstreamState, toWorkstream, workstreamForSubject } from "../../store/workstreams.ts";
@@ -41,10 +41,10 @@ export function readSubject(ctx: ServerCtx, key: string): SubjectDetail | null {
   const detail = view.detail as unknown as SubjectView;
   const threads = threadsForSubject(ctx.db, key);
   const subject = getSubject(ctx.db, key);
-  const { refreshable, fetching } = subject
+  const { refreshable, fetching, historyLoading } = subject
     ? fetchState(ctx, subject, threads[0]?.updatedAt ?? null)
-    : { refreshable: false, fetching: false };
-  return buildSubjectDetail(detail, threads, workstream, { refreshable, fetching });
+    : { refreshable: false, fetching: false, historyLoading: false };
+  return buildSubjectDetail(detail, threads, workstream, { refreshable, fetching, historyLoading });
 }
 
 interface FetchState extends SubjectFetchState {
@@ -74,7 +74,9 @@ function fetchState(
   const fetchOnOpen = (queued && refreshable && subject.enrichError === null) || needsFetchOnOpen(opened, ctx.config);
   // A failed fetch waiting to retry below the urgent tier is not shown as loading, so Refresh stays enabled.
   const urgentQueued = queued && refreshable && subject.priority >= ENRICH_PRIORITY.urgent;
-  return { refreshable, fetching: fetchOnOpen || urgentQueued, fetchOnOpen };
+  // A failed history fetch drops out of the urgent tier too, so the preview offers Load again.
+  const historyLoading = subject.historyRequestedAt !== null && urgentQueued;
+  return { refreshable, fetching: fetchOnOpen || urgentQueued, fetchOnOpen, historyLoading };
 }
 
 function markUrgent(ctx: ServerCtx, key: string): void {
@@ -91,8 +93,9 @@ export interface RefreshResponse {
  * `POST /api/subjects/<owner>/<repo>/<number>/refresh`: queues an urgent fetch even when the
  * subject looks current or its last fetch failed. With `?ifNeeded=1` (the preview opening a
  * subject), queues it only when it was never fetched, lacks its description, has a notification
- * newer than its last fetch, or is already queued. The urgent enrich job picks it up on the
- * worker's next tick.
+ * newer than its last fetch, or is already queued. With `?history=1` (Load earlier comments), the
+ * fetch reads the whole timeline instead of only recent items. The urgent enrich job picks it up
+ * on the worker's next tick.
  */
 export function refreshSubjectHandler(key: SubjectKey): Handler {
   return async (req, ctx) => {
@@ -108,6 +111,7 @@ export function refreshSubjectHandler(key: SubjectKey): Handler {
       const body: RefreshResponse = { key, fetching: state.fetching };
       return Response.json(body, { status: state.fetchOnOpen ? 202 : 200 });
     }
+    if (url.searchParams.get("history") === "1") requestHistory(ctx.writeDb(), key, ctx.now().toISOString());
     markUrgent(ctx, key);
     const body: RefreshResponse = { key, fetching: true };
     return Response.json(body, { status: 202 });

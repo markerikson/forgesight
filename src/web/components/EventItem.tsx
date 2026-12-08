@@ -28,6 +28,8 @@ interface Props {
   fold?: Fold;
   /** Cuts a long body to a few lines until "Show more" is clicked. */
   clamp?: boolean;
+  /** An old comment edited since the last visit. */
+  edited?: boolean;
 }
 
 /** The event description, with any referenced PR or issue as a link into the app. */
@@ -79,7 +81,7 @@ function ClampedBody({ source }: { source: string }) {
   );
 }
 
-export function EventItem({ event, now, withBody, answer = false, fold, clamp = false }: Props) {
+export function EventItem({ event, now, withBody, answer = false, fold, clamp = false, edited = false }: Props) {
   const url = eventUrl(event);
   const text = event.body ?? event.data.firstComment?.body;
   const folded = fold !== undefined && !fold.expanded;
@@ -105,6 +107,11 @@ export function EventItem({ event, now, withBody, answer = false, fold, clamp = 
           {event.actor?.login ?? (event.kind === "baseChanged" ? "GitHub" : "someone")}
           {event.actor?.isBot && <span className={styles.bot}>bot</span>}
           {answer && <span className={styles.answerTag}>answer</span>}
+          {edited && (
+            <span className={styles.editedTag} title={`Edited ${event.data.editedAt ?? ""}`}>
+              edited
+            </span>
+          )}
         </span>
         {folded ? (
           <button type="button" className={`${styles.what} ${styles.snippet}`} onClick={fold.onToggle}>

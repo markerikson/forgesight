@@ -99,6 +99,8 @@ export interface EventData {
   stateReason?: string;
   /** Sticky comments: the body was edited after it was posted. */
   edited?: boolean;
+  /** Comments: when the body was last edited, as of the latest fetch. */
+  editedAt?: string;
   /** Discussion replies: id of the top-level comment replied to. */
   replyTo?: string;
 }
@@ -193,6 +195,8 @@ export interface SubjectHeader {
   labels: string[];
   /** Last enrichment error, shown as a stale-data badge. */
   enrichError: string | null;
+  /** Issues and PRs: comments GitHub counts that the stored timeline lacks (it starts near the first visit). */
+  unloadedComments?: number;
   /** Discussions only. */
   discussion?: DiscussionInfo;
 }

@@ -63,6 +63,7 @@ export async function loadFixture(name: string): Promise<DeriveInput> {
     priority: 0,
     enrichError: null,
     enrichAttempts: 0,
+    historyRequestedAt: null,
     raw: s.raw,
   };
   const items: TimelineItemRecord[] = enrichment.timelineItems.map((i) => ({

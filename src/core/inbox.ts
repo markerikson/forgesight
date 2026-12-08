@@ -204,9 +204,11 @@ export interface SubjectDetail extends SubjectView {
   refreshable: boolean;
   /** Queued for a fetch; the view updates when the worker finishes it. */
   fetching: boolean;
+  /** Earlier comments were requested and the fetch that reads them is queued. */
+  historyLoading: boolean;
 }
 
-export type SubjectFetchState = Pick<SubjectDetail, "refreshable" | "fetching">;
+export type SubjectFetchState = Pick<SubjectDetail, "refreshable" | "fetching" | "historyLoading">;
 
 const SECTION_ORDER: Record<Section, number> = { waiting: 0, updates: 1, snoozed: 2, hidden: 3 };
 
@@ -667,7 +669,7 @@ export function buildSubjectDetail(
   view: SubjectView,
   threads: readonly ThreadRecord[],
   workstream: SubjectWorkstream | null = null,
-  fetch: SubjectFetchState = { refreshable: false, fetching: false },
+  fetch: SubjectFetchState = { refreshable: false, fetching: false, historyLoading: false },
 ): SubjectDetail {
   const newest = threads[0];
   return {

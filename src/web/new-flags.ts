@@ -1,5 +1,6 @@
 import type { CollapsedGroup, Round, SubjectDetail, ViewEvent } from "../core/index.ts";
 import { isMe } from "../core/pipeline/classify.ts";
+import { isAfter } from "../core/pipeline/time.ts";
 
 function eventFlags(detail: SubjectDetail): Map<string, boolean> {
   const flags = new Map<string, boolean>();
@@ -20,15 +21,19 @@ function eventFlags(detail: SubjectDetail): Map<string, boolean> {
  * reading it, to a `fresh` copy of the same subject. Reading clears the markers on the server,
  * so without this the last-visit line would vanish while the thread is still on screen.
  * Events that `base` did not have arrived while reading and count as new, unless the viewer
- * wrote them or GitHub gave them no timestamp. A round also stays new when its `base` round
+ * wrote them, GitHub gave them no timestamp, or they predate the last visit (earlier comments
+ * loaded on request). A round also stays new when its `base` round
  * was new, since that flag can come from hidden events this function cannot see.
  */
 export function keepNewFlags(base: SubjectDetail, fresh: SubjectDetail, me: string | null): SubjectDetail {
   if (base.key !== fresh.key) return fresh;
   const known = eventFlags(base);
   const newRounds = new Set(base.rounds.filter((r) => r.isNew).map((r) => r.startedAt));
+  const sinceVisit = (event: ViewEvent) => base.lastVisitAt === null || isAfter(event.at, base.lastVisitAt);
   const flag = (event: ViewEvent): ViewEvent => {
-    const isNew = known.get(event.id) ?? (event.isNew || (!event.undated && !isMe(event.actor?.login, me)));
+    const isNew =
+      known.get(event.id) ??
+      (event.isNew || (!event.undated && sinceVisit(event) && !isMe(event.actor?.login, me)));
     return isNew === event.isNew ? event : { ...event, isNew };
   };
   const group = (g: CollapsedGroup): CollapsedGroup => {

@@ -10,10 +10,10 @@ import {
   pickEnrichBatch,
   stickyMarkers,
 } from "../core/enrich-plan.ts";
-import { batchMetaKey } from "../core/meta-keys.ts";
+import { batchMetaKey, META } from "../core/meta-keys.ts";
 import type { SubjectKind, SubjectRecord } from "../core/types.ts";
 import { getItemStates } from "../store/item-state.ts";
-import { getMeta, setMeta } from "../store/meta.ts";
+import { deleteMeta, getMeta, setMeta } from "../store/meta.ts";
 import { clearDirty, dirtyKeysOfKind, dirtyQueue, subjectsByKeys } from "../store/subjects.ts";
 import { stickyNodeIds } from "../store/timeline.ts";
 import {
@@ -98,6 +98,20 @@ function planBatch(ctx: JobContext, now: Date, tiers: readonly EnrichTier[]): Ba
 }
 
 /**
+ * Records why urgent subjects are waiting, so the UI can say so instead of loading forever.
+ * Writes only when the reason changes.
+ */
+function noteUrgentBlock(ctx: JobContext, idle: boolean, now: Date): void {
+  const { db } = ctx;
+  const block = idle && dirtyQueue(db, ENRICH_PRIORITY.urgent).length > 0 ? ctx.governor.blocked("graphql", "enrich") : null;
+  const text = block ? JSON.stringify(block) : null;
+  const stored = getMeta(db, META.enrichBlocked) ?? null;
+  if (text === stored) return;
+  if (text === null) deleteMeta(db, META.enrichBlocked);
+  else setMeta(db, META.enrichBlocked, text, now.toISOString());
+}
+
+/**
  * Enriches one batch from the dirty queue per run, in `pickEnrichBatch` order across repos, up
  * to the repo's current batch size, all of one tier. `tiers` limits the queue the job looks at.
  * The full job also clears kind `other` subjects (and issues when `enrichIssues` is off)
@@ -127,6 +141,7 @@ async function runEnrich(ctx: JobContext, tiers: readonly EnrichTier[], full: bo
   const cleared = full ? clearUnenrichable(ctx) : 0;
   const now = clock();
   const plan = planBatch(ctx, now, tiers);
+  noteUrgentBlock(ctx, plan === null, now);
   if (!plan) return cleared > 0 ? "worked" : "idle";
   const { repo, rc, state, tier, workClass, picked } = plan;
 

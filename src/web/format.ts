@@ -1,4 +1,5 @@
 import type { CiState, RankReason, ReviewDecision, SubjectKind, SubjectState } from "../core/index.ts";
+import type { BudgetBlock } from "../core/budget.ts";
 import type { GroupTotals } from "../core/inbox.ts";
 
 export function repoShortName(repo: string): string {
@@ -19,6 +20,20 @@ export function relativeTime(iso: string, now: number): string {
   if (diff < DAY) return `${Math.floor(diff / HOUR)}h`;
   if (diff < 30 * DAY) return `${Math.floor(diff / DAY)}d`;
   return new Date(at).toISOString().slice(0, 10);
+}
+
+const BLOCK_TEXT: Record<BudgetBlock["reason"], string> = {
+  rateLimited: "GitHub rate limit",
+  githubQuota: "GitHub API quota used up",
+  hourlyCap: "hourly GitHub budget used up",
+};
+
+/** Why a fetch is waiting, such as "waiting: GitHub API quota used up until 3:40 PM". */
+export function budgetWaitText(block: BudgetBlock): string {
+  const until = block.until
+    ? ` until ${new Date(block.until).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`
+    : "";
+  return `waiting: ${BLOCK_TEXT[block.reason]}${until}`;
 }
 
 /** "3 open, 2 draft, 1 merged", leaving out states with no members. */

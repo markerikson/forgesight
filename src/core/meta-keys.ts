@@ -9,6 +9,11 @@ export const META = {
   viewerLogin: "viewer.login",
   /** "1" when the running worker completes outbox rows without sending them to GitHub. */
   outboxDryRun: "outbox.dryRun",
+  /**
+   * JSON `BudgetBlock` while subjects opened or refreshed in the UI wait on the GitHub budget.
+   * Absent otherwise.
+   */
+  enrichBlocked: "enrich.blocked",
   etag: "notifications.etag",
   nextPollAt: "notifications.nextPollAt",
   /** Anchor of the `since=` window for the next changed poll. */

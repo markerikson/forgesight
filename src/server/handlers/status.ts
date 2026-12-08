@@ -1,3 +1,4 @@
+import type { BudgetBlock } from "../../core/budget.ts";
 import { type ApiSpend, resourceSpendSince, spendSince } from "../../store/api-calls.ts";
 import { type OutboxSummary, outboxSummary } from "../../store/state-ops.ts";
 import type { ServerCtx } from "../ctx.ts";
@@ -28,6 +29,8 @@ export interface StatusPayload {
   };
   backfill: { startedAt: string | null; completedAt: string | null; inProgress: boolean };
   enrichQueue: EnrichQueue;
+  /** Why subjects opened or refreshed in the UI are waiting on the GitHub budget, or null. */
+  enrichBlocked: BudgetBlock | null;
   /** Last hour. `graphql` is summed point cost, `rest` is calls excluding 304s (the budget caps' units). */
   spend: { since: string; graphql: number; rest: number; byClass: ApiSpend[] };
   /**
@@ -66,6 +69,7 @@ export function readStatus(ctx: ServerCtx): StatusPayload {
       inProgress: meta.backfillStartedAt !== null && meta.backfillCompletedAt === null,
     },
     enrichQueue: enrichQueue(ctx.db),
+    enrichBlocked: parseBlock(meta.enrichBlocked),
     spend: {
       since,
       graphql: resourceSpendSince(ctx.db, "graphql", since),
@@ -75,6 +79,19 @@ export function readStatus(ctx: ServerCtx): StatusPayload {
     outbox: { ...outboxSummary(ctx.db), dryRun: meta.outboxDryRun === "1" },
     configError: ctx.configError,
   };
+}
+
+const BLOCK_REASONS: readonly BudgetBlock["reason"][] = ["rateLimited", "githubQuota", "hourlyCap"];
+
+function parseBlock(text: string | null): BudgetBlock | null {
+  if (!text) return null;
+  try {
+    const parsed = JSON.parse(text) as Partial<BudgetBlock>;
+    if (!parsed.reason || !BLOCK_REASONS.includes(parsed.reason)) return null;
+    return { reason: parsed.reason, until: typeof parsed.until === "string" ? parsed.until : null };
+  } catch {
+    return null;
+  }
 }
 
 export async function statusHandler(_req: Request, ctx: ServerCtx): Promise<Response> {
