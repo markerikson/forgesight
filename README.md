@@ -1,14 +1,24 @@
 # Forgesight
 
-Forgesight is a GitHub notifications inbox for people who get more notifications than they can read. It sorts what's waiting on you from what's just activity, groups stacked PRs into workstreams, and hides pushes, rebases, and bot noise. Done, read, and unsubscribe sync back to GitHub.
+Forgesight is a GitHub notifications inbox for people who rely on Github notifications to know what's going on in work and OSS repos.  It's designed to be a much better UI than the standard Github notifications dashboard, does smart filtering and grouping of notifications to cut down on overload caused by PR volume and agent/bot activity, and makes it faster to skim and clear out notifications without having to open up numerous PR and issues in separate tabs.  
 
-It runs on your own machine or server. A Bun worker polls GitHub into a SQLite file, and a small web app serves the inbox from it.
+Forgesight is a self-hosted Bun service with a web UI, and should be easily deployable and configurable for your own account and repos you care about.
 
 ![The Updates section filtered to one repo, with a PR's description and new comments in the preview pane](docs/images/inbox.png)
 
 ## Why
 
-I once had 265 open GitHub notifications pile up in 48 hours. Most of them didn't need me. Stacked PRs got rebased and re-pushed, and each push bumped every PR in the stack. Preview-deploy bots, coverage bots, and AI review bots added a comment to every PR. The few items that needed an answer from me were buried in that list, and GitHub's inbox gave me no way to tell them apart.
+I have lived inside of the Github notifications dashboard for years.  Originally, it was just OSS repos: the Redux org, other libs I've worked on, and the long tail of repos and threads I've commented on or subscribed to over the years.
+
+When I switched to a company that also used Github for our work repos, that made the notifications dashboard more critical - I've relied on those notifications to see what teammates are working on and how our codebases are evolving over time.
+
+I've always had complaints about the Github notifications UI.  You get new notifications any time there's a bot comment, there's no inline preview of comments or changes, the filtering options are poor, and reading any thread meant opening a bunch of new tabs. Still, it sufficed.
+
+This was mostly sustainable, until AI agents and software factories cranked up the PR volume to an unsustainable level. Just within the last couple months, I went from 20-30 notifications overnight, to 200-300.  Worse, having dozens of open agent PRs also meant constant automated rebases as PRs merge, and that meant _every_ PR was refreshed as a notification multiple times a day.  I literally could no longer keep up with what was going on.  I found myself doing nothing but clicking "Done" hundreds of times, and yet not getting any understanding of what was actually being worked on or what was changing.  Additionally, some of my team's PRs were clearly grouped together in related workstreams, but I didn't know how those related to each other.
+
+So, I got fed up and finally built my own Github notifications dashboard :)  It's designed for _my_ workflow, and helps me actually clear out the backlog of open notifications and quickly read through what's actually going on in the PRs and issues I care about.
+
+### How It Works
 
 Forgesight reads the timeline behind each notification and decides what actually changed:
 
