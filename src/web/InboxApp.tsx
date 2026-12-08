@@ -8,6 +8,7 @@ import { SnoozeMenu } from "./components/SnoozeMenu.tsx";
 import { StatusBar } from "./components/StatusBar.tsx";
 import { ThreadList } from "./components/ThreadList.tsx";
 import { Toast } from "./components/Toast.tsx";
+import { useFocusNewSetting } from "./hooks/useFocusNewSetting.ts";
 import { useKeyboardNav } from "./hooks/useKeyboardNav.ts";
 import { useTabBadge } from "./hooks/useTabBadge.ts";
 import { useUrlState } from "./hooks/useUrlState.ts";
@@ -42,6 +43,7 @@ export function InboxApp({ url, subject }: Props) {
   useKeyboardNav();
   useUrlState();
   useTabBadge();
+  useFocusNewSetting();
   return (
     <div className={styles.app}>
       <Sidebar />

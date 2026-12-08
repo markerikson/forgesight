@@ -3,6 +3,8 @@ import { hiddenReason, type InboxRow, type SubjectDetail, type SubjectHeader } f
 import { isNewIssuesGroup } from "../../core/inbox.ts";
 import { useNow } from "../hooks/useNow.ts";
 import { REASON_LABELS, relativeTime } from "../format.ts";
+import { canFocus, lastVisitIndex } from "../focus.ts";
+import { PREVIEW_SCROLL_ATTR, PREVIEW_TOP_ATTR } from "../jump.ts";
 import { keepNewFlags } from "../new-flags.ts";
 import {
   addToWorkstream,
@@ -258,21 +260,25 @@ function AddToWorkstream({ header }: { header: SubjectHeader }) {
 function SubjectPane({ subject, row, stalled }: { subject: SubjectDetail; row: InboxRow; stalled: boolean }) {
   const roundIndex = useAppSelector((state) => state.view.roundIndex);
   const now = useNow();
+  const focusNew = useAppSelector((state) => state.view.focusNew);
   const focused = Math.min(roundIndex, Math.max(subject.rounds.length - 1, 0));
+  const kind = subject.header.kind;
+  // On a repeat visit with new comments to read, the description is old context.
+  const foldDescription = focusNew && subject.rounds.some((round) => canFocus(round.entries, subject.lastVisitAt));
 
   useEffect(() => {
     document.getElementById(roundDomId(subject.key, focused))?.scrollIntoView({ block: "nearest" });
   }, [subject.key, focused]);
 
   return (
-    <section className={styles.preview} aria-label="Preview">
-      <div className={styles.top}>
+    <section className={styles.preview} aria-label="Preview" {...{ [PREVIEW_SCROLL_ATTR]: "" }}>
+      <div className={styles.top} {...{ [PREVIEW_TOP_ATTR]: "" }}>
         <ActionBar row={row} url={subject.githubUrl ?? subject.header.url} subject={subject} stalled={stalled} />
         <Header header={subject.header} subject={subject} stalled={stalled} />
       </div>
       {subject.workstream && <StackBox workstream={subject.workstream} subjectKey={subject.key} />}
       {subject.linked && <LinkedSubjects linked={subject.linked} repo={subject.header.repo} />}
-      {subject.body && <Description key={subject.key} body={subject.body} />}
+      {subject.body && <Description key={subject.key} body={subject.body} initialOpen={!foldDescription} />}
       {subject.findings && <FindingsPanel findings={subject.findings} open={subject.header.state === "OPEN"} />}
       {subject.rounds.length === 0 && (
         <p className={styles.message}>
@@ -285,7 +291,8 @@ function SubjectPane({ subject, row, stalled }: { subject: SubjectDetail; row: I
       )}
       {subject.rounds.map((round, index) => {
         const prev = subject.rounds[index - 1];
-        const marker = prev !== undefined && prev.isNew && !round.isNew;
+        // A round with old entries before its new ones draws the line inside itself.
+        const marker = prev !== undefined && prev.isNew && !round.isNew && lastVisitIndex(kind, prev.entries) === -1;
         return (
           <Fragment key={round.startedBy?.id ?? `first-${round.startedAt}`}>
             {marker && (
@@ -298,6 +305,8 @@ function SubjectPane({ subject, row, stalled }: { subject: SubjectDetail; row: I
             )}
             <RoundView
               subjectKey={subject.key}
+              kind={kind}
+              lastVisitAt={subject.lastVisitAt}
               round={round}
               index={index}
               focused={index === focused}

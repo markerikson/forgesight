@@ -17,6 +17,7 @@
   --error: #cf222e;
   --merged: #8250df;
   --new: #d1590a;
+  --new-bg: #fff8c5;
   --radius: 4px;
   --row-height: 30px;
   --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
@@ -42,6 +43,7 @@
     --error: #f85149;
     --merged: #a371f7;
     --new: #f0883e;
+    --new-bg: rgba(187, 128, 9, 0.15);
   }
 }
 

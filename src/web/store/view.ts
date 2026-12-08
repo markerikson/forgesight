@@ -26,6 +26,11 @@ export interface ViewState {
   /** Expanded workstreams showing every listed member instead of the first `MEMBER_CAP`. */
   fullWorkstreams: string[];
   helpOpen: boolean;
+  /**
+   * "New only" mode: old comments fold to one-line headers when a thread has new ones. Saved in
+   * localStorage by `useFocusNewSetting`.
+   */
+  focusNew: boolean;
   /** Focused round in the preview, 0 = newest. */
   roundIndex: number;
   /**
@@ -95,6 +100,7 @@ export const initialViewState: ViewState = {
   expandedWorkstreams: [],
   fullWorkstreams: [],
   helpOpen: false,
+  focusNew: true,
   roundIndex: 0,
   lingering: [],
   lingeringGroups: [],
@@ -235,6 +241,12 @@ export const viewSlice = createSlice({
     helpClosed(state) {
       state.helpOpen = false;
     },
+    focusNewSet(state, action: PayloadAction<boolean>) {
+      state.focusNew = action.payload;
+    },
+    focusNewToggled(state) {
+      state.focusNew = !state.focusNew;
+    },
     urlStateRestored(state, action: PayloadAction<UrlState>) {
       const { section, repo, selectedKey } = action.payload;
       if (section !== undefined) state.section = section;
@@ -270,6 +282,8 @@ export const {
   workstreamShowAll,
   helpToggled,
   helpClosed,
+  focusNewSet,
+  focusNewToggled,
   urlStateRestored,
   historyRestored,
   rowRead,
@@ -289,6 +303,16 @@ export const {
 /** Collapsed groups have no id of their own; the first item's timeline id is stable across refetches. */
 export function groupId(subjectKey: string, firstItemId: string): string {
   return `${subjectKey}:${firstItemId}`;
+}
+
+/** Expanded-state id of an old comment folded to a header in "new only" mode. */
+export function commentId(subjectKey: string, eventId: string): string {
+  return groupId(subjectKey, `comment:${eventId}`);
+}
+
+/** Expanded-state id of a run of old entries folded to one line in "new only" mode. */
+export function foldId(subjectKey: string, firstEntryId: string): string {
+  return groupId(subjectKey, `fold:${firstEntryId}`);
 }
 
 export function filterRows<E extends InboxEntry>(rows: readonly E[], section: Section, repo: string | null): E[] {

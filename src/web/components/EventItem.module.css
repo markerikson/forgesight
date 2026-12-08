@@ -7,6 +7,62 @@
 
 .new {
   border-left-color: var(--new);
+  background: var(--new-bg);
+}
+
+.folded {
+  padding-top: 2px;
+  padding-bottom: 2px;
+}
+
+.chevron {
+  flex: none;
+  width: 12px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--fg-fade);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.snippet {
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.snippet:hover,
+.chevron:hover {
+  color: var(--fg);
+}
+
+.replyCount {
+  color: var(--fg-fade);
+}
+
+.clamp {
+  max-height: 9em;
+  overflow: hidden;
+}
+
+.clamp.faded {
+  mask-image: linear-gradient(to bottom, black calc(100% - 3em), transparent);
+}
+
+.showMore {
+  margin-top: 2px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--info);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
 }
 
 .line {
@@ -32,7 +88,7 @@
 }
 
 .reply {
-  margin-left: 4px;
+  margin-left: 10px;
 }
 
 .answer {
