@@ -211,9 +211,9 @@ export function isShownWorkstream(
 }
 
 /**
- * Whether the inbox lists a workstream: shown ones, plus muted ones Mark is not involved in,
- * which go to Hidden instead of leaving the list. The worker still uses `isShownWorkstream`, so
- * new members of a muted workstream do not become subjects.
+ * Whether the inbox lists a workstream: shown ones, muted ones, and any with a member that has a
+ * notification thread, so a stack Mark is not involved in still groups its Hidden members. The
+ * worker still uses `isShownWorkstream`, so new members of those workstreams do not become subjects.
  */
 export function isListedWorkstream(
   ws: Pick<Workstream, "members">,
@@ -221,5 +221,6 @@ export function isListedWorkstream(
   me: Login | null,
   state: Pick<WorkstreamState, "priority" | "seenAt"> | null,
 ): boolean {
-  return state?.priority === "muted" || isShownWorkstream(ws, facts, me, state?.seenAt ?? null);
+  if (state?.priority === "muted" || isShownWorkstream(ws, facts, me, state?.seenAt ?? null)) return true;
+  return ws.members.some((key) => (facts.get(key)?.threadSection ?? null) !== null);
 }

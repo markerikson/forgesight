@@ -47,12 +47,13 @@ describe("isListedWorkstream", () => {
   const ws = { members: ["o/r#1"] };
   const notInvolved = new Map([["o/r#1", facts({ author: "alice" })]]);
 
-  test("lists a seen workstream Mark is not involved in only when he muted it", () => {
-    expect(isListedWorkstream(ws, notInvolved, "mark", { ...DEFAULT_WORKSTREAM_STATE, seenAt: T0 })).toBe(false);
-    expect(
-      isListedWorkstream(ws, notInvolved, "mark", { ...DEFAULT_WORKSTREAM_STATE, seenAt: T0, priority: "muted" }),
-    ).toBe(true);
+  test("lists a seen workstream Mark is not involved in when he muted it or a member has a thread", () => {
+    const seen = { ...DEFAULT_WORKSTREAM_STATE, seenAt: T0 };
+    expect(isListedWorkstream(ws, notInvolved, "mark", seen)).toBe(false);
+    expect(isListedWorkstream(ws, notInvolved, "mark", { ...seen, priority: "muted" })).toBe(true);
     expect(isListedWorkstream(ws, notInvolved, "mark", null)).toBe(true);
+    const hiddenThread = new Map([["o/r#1", facts({ author: "alice", threadSection: "hidden" })]]);
+    expect(isListedWorkstream(ws, hiddenThread, "mark", seen)).toBe(true);
   });
 });
 

@@ -228,13 +228,13 @@ interface FooterProps {
 }
 
 export const UNLISTED_LABELS: Record<UnlistedReason, string> = {
-  hidden: "read",
+  hidden: "muted",
   snoozed: "snoozed",
   noThread: "not subscribed",
 };
 
 /**
- * Closes an expanded workstream: the rest of the stack that has no row here (read, snoozed, or
+ * Closes an expanded workstream: the rest of the stack that has no row here (muted, snoozed, or
  * never notified), the cap expander, and a count of members the inbox knows nothing about.
  */
 export function GroupFooter({ group, capped, full, onShowAll }: FooterProps) {

@@ -4,6 +4,7 @@ import {
   entryKey,
   groupAuthors,
   groupTotals,
+  hiddenActivitySince,
   type InboxGroup,
   type InboxPayload,
   isGroup,
@@ -124,9 +125,11 @@ describe("unlisted members", () => {
     updatedAt: "2026-11-04T00:00:00Z",
   };
 
-  test("hidden rows and members without a thread are unlisted, in stack order", () => {
+  test("rows muted on their own and members without a thread are unlisted, in stack order", () => {
     const ws = { ...input({ members: [K1, K5, K2, K3, K4] }), pulls: { [K5]: pull } };
-    const group = groupOf(build([ws]));
+    const rows = ROWS.map((r) => (r.key === K4 ? { ...r, reasons: [...r.reasons, "muted" as const] } : r));
+    const payload = build([ws], true, rows);
+    const group = groupOf(payload);
     expect(group.members.map((m) => m.key)).toEqual([K1, K2, K3]);
     expect(group.unlisted).toEqual([
       { key: K5, ...pull, why: "noThread" },
@@ -143,25 +146,24 @@ describe("unlisted members", () => {
       },
     ]);
     expect(group.moreCount).toBe(2);
+    expect(payload.rows.map(entryKey)).toContain(K4);
   });
 
   test("a snoozed member is unlisted as snoozed", () => {
     const rows = ROWS.map((r) => (r.key === K2 ? { ...r, section: "snoozed" as const } : r));
     const group = groupOf(build([input()], false, rows));
-    expect(group.unlisted.map((m) => [m.key, m.why])).toEqual([
-      [K2, "snoozed"],
-      [K4, "hidden"],
-    ]);
+    expect(group.unlisted.map((m) => [m.key, m.why])).toEqual([[K2, "snoozed"]]);
   });
 });
 
 describe("buildInboxPayload with workstreams", () => {
-  test("folds shown members into one row in stack order", () => {
+  test("folds every member with a row into one row in stack order, Hidden ones included", () => {
     const payload = build([input()]);
     expect(payload.rows.map(entryKey)).toEqual(["workstream:ws1", "acme/app#9"]);
     const group = groupOf(payload);
-    expect(group.members.map((m) => m.key)).toEqual([K1, K2, K3]);
-    expect(group.moreCount).toBe(1);
+    expect(group.members.map((m) => m.key)).toEqual([K1, K2, K3, K4]);
+    expect(group.moreCount).toBe(0);
+    expect(group.unlisted).toEqual([]);
     expect(group.section).toBe("waiting");
     expect(group.sortAt).toBe("2026-11-07T00:00:00Z");
     expect(group.name).toBe("Upload pipeline");
@@ -180,7 +182,7 @@ describe("buildInboxPayload with workstreams", () => {
 
   test("a group counts once in the sidebar", () => {
     const payload = build([input()]);
-    expect(payload.sidebar.sections).toMatchObject({ waiting: 1, updates: 1, hidden: 1 });
+    expect(payload.sidebar.sections).toMatchObject({ waiting: 1, updates: 1, hidden: 0 });
     expect(payload.sidebar.repos.find((r) => r.repo === "replayio/backend")).toEqual({
       repo: "replayio/backend",
       waiting: 1,
@@ -245,11 +247,37 @@ describe("buildInboxPayload with workstreams", () => {
     expect(groupOf(build([input({ state })], true, BACKEND_HIDDEN)).section).toBe("hidden");
   });
 
-  test("a new group with every member hidden stays in Updates and lists them as unlisted", () => {
-    const group = groupOf(build([input({ state: null })], true, BACKEND_HIDDEN));
+  test("a new group with every member hidden stays in Updates and lists them", () => {
+    const payload = build([input({ state: null })], false, BACKEND_HIDDEN);
+    const group = groupOf(payload);
     expect(group.section).toBe("updates");
-    expect(group.members).toEqual([]);
-    expect(group.unlisted.map((m) => m.key)).toEqual([K1, K2, K3, K4]);
+    expect(group.members.map((m) => m.key)).toEqual([K1, K2, K3, K4]);
+    expect(group.unlisted).toEqual([]);
+    expect(group.sortAt).toBe("");
+    expect(payload.sidebar.sections.hidden).toBe(0);
+  });
+
+  test("quiet activity on a Hidden member does not move a group listed outside Hidden", () => {
+    const rows = ROWS.map((r) => (r.key === K4 ? { ...r, sortAt: "2026-11-20T00:00:00Z" } : r));
+    const group = groupOf(build([input()], false, rows));
+    expect(group.section).toBe("waiting");
+    expect(group.sortAt).toBe("2026-11-07T00:00:00Z");
+  });
+
+  test("a member muted on its own stays its own row in Hidden", () => {
+    const rows = ROWS.map((r) => (r.key === K4 ? { ...r, reasons: ["muted" as const] } : r));
+    const payload = build([input()], true, rows);
+    expect(groupOf(payload).members.map((m) => m.key)).toEqual([K1, K2, K3]);
+    expect(payload.rows.find((e) => entryKey(e) === K4)?.section).toBe("hidden");
+  });
+
+  test("Hidden's activity line leaves out Hidden members of a group listed elsewhere", () => {
+    const pushed = { sortAt: "2026-11-20T00:00:00Z", hiddenStats: { pushes: 3, merged: 0, closed: 0 } };
+    const since = "2026-11-10T00:00:00Z";
+    const listed = build([input()], true, [...ROWS.filter((r) => r.key !== K4), row(K4, "hidden", pushed)]);
+    expect(hiddenActivitySince(listed.rows, since, null).items).toBe(0);
+    const allHidden = build([input()], true, [...BACKEND_HIDDEN.filter((r) => r.key !== K4), row(K4, "hidden", pushed)]);
+    expect(hiddenActivitySince(allHidden.rows, since, null)).toMatchObject({ items: 1, pushes: 3 });
   });
 
   test("a new group with no member left to show is not listed", () => {
@@ -337,7 +365,7 @@ describe("patchWorkstream", () => {
     const next = patchWorkstream(build([input()]), "ws1", { kind: "remove", key: K3 }, NOW_ISO, {
       includeHidden: false,
     });
-    expect(groupOf(next).members.map((m) => m.key)).toEqual([K1, K2]);
+    expect(groupOf(next).members.map((m) => m.key)).toEqual([K1, K2, K4]);
     expect(next.rows.map(entryKey)).toContain(K3);
   });
 
@@ -348,12 +376,26 @@ describe("patchWorkstream", () => {
 });
 
 describe("patchInbox on group members", () => {
-  test("done on members drops them from the group and from its unlisted members", () => {
+  test("done on members drops them from the group", () => {
     const payload = build([input()]);
     const next = patchInbox(payload, [K1, K3], { kind: "done" }, NOW_ISO, { includeHidden: false });
-    expect(groupOf(next).members.map((m) => m.key)).toEqual([K2]);
-    expect(groupOf(next).moreCount).toBe(3);
-    expect(groupOf(next).unlisted.map((m) => [m.key, m.why])).toEqual([[K4, "hidden"]]);
+    expect(groupOf(next).members.map((m) => m.key)).toEqual([K2, K4]);
+    expect(groupOf(next).moreCount).toBe(2);
+    expect(groupOf(next).unlisted).toEqual([]);
+  });
+
+  test("a read member stays in its group as a Hidden member", () => {
+    const payload = build([input()]);
+    const read = { ...ROWS[0]!, section: "hidden" as const, reasons: [] };
+    const next = reflowEntries([...payload.rows.filter(isGroup), read]);
+    const group = next.find(isGroup)!;
+    expect(group.members.map((m) => [m.key, m.section])).toEqual([
+      [K1, "hidden"],
+      [K2, "waiting"],
+      [K3, "updates"],
+      [K4, "hidden"],
+    ]);
+    expect(group.section).toBe("waiting");
   });
 
   test("done on every shown member drops the group row", () => {

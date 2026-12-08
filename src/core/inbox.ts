@@ -43,13 +43,13 @@ export interface InboxGroup {
   firstBuild: boolean;
   /** Best member section; Updates at most for low priority; Hidden when muted; Snoozed while snoozed. */
   section: Section;
-  /** Newest listed member's `sortAt`. */
+  /** Newest `sortAt` of the members outside Hidden, or of all members when the group is in Hidden. */
   sortAt: string;
-  /** Members in Waiting or Updates, in stack order. */
+  /** Members with an inbox row, Hidden ones included, in stack order. */
   members: InboxRow[];
-  /** Every member key in stack order, so a row that returns from Hidden finds its group. */
+  /** Every member key in stack order, so a row that changes section finds its group. */
   memberKeys: SubjectKey[];
-  /** Members not listed here: done, hidden, snoozed on their own, or with no notification. */
+  /** Members not listed here: done, muted or snoozed on their own, or with no notification. */
   moreCount: number;
   /** The members not listed here that the inbox knows about, in stack order. */
   unlisted: UnlistedMember[];
@@ -79,7 +79,10 @@ export interface RootBody {
   clipped: boolean;
 }
 
-/** Why a member is not listed in its group: its row is Hidden or Snoozed, or it has no notification. */
+/**
+ * Why a member is not listed in its group: its row is Snoozed, or Hidden because it is muted on
+ * its own, or it has no notification.
+ */
 export type UnlistedReason = "hidden" | "snoozed" | "noThread";
 
 /** Enough about an unlisted member to show it in its stack. */
@@ -319,31 +322,35 @@ function absorbs(group: InboxGroup, row: InboxRow): boolean {
 }
 
 /**
- * A group listed in Hidden lists its Hidden members too, instead of leaving them as their own
- * rows: a muted group, and a group with nothing in Waiting or Updates. A new group stays in
- * Updates to be seen, and a group listed elsewhere shows its Hidden members as unlisted.
+ * A group lists its Hidden members too, so a stack reads as one row wherever its members sit.
+ * A thread muted on its own stays out as its own row, unless the whole group is muted.
  */
-function gathersHidden(group: InboxGroup): boolean {
-  if (isNewIssuesGroup(group)) return false;
-  if (group.priority === "muted") return true;
-  return group.members.length === 0 && !group.isNew;
+function gathersHidden(group: InboxGroup, row: InboxRow): boolean {
+  if (row.section !== "hidden" || isNewIssuesGroup(group)) return false;
+  return group.priority === "muted" || !row.reasons.includes("muted");
 }
 
+const outsideHidden = (members: readonly InboxRow[]) => members.filter((m) => m.section !== "hidden");
+
+/**
+ * Placed by the members outside Hidden: a group whose listed members are all Hidden goes to
+ * Hidden, unless it is new, which keeps it in Updates to be seen.
+ */
 export function groupSection(group: Pick<InboxGroup, "priority" | "snoozed" | "isNew" | "members">): Section {
   if (group.priority === "muted") return "hidden";
-  if (group.members.length > 0 && group.members.every((m) => m.section === "hidden")) return "hidden";
+  const shown = outsideHidden(group.members);
+  if (group.members.length > 0 && shown.length === 0 && !group.isNew) return "hidden";
   if (group.snoozed) return "snoozed";
-  if (group.members.length === 0) return group.isNew ? "updates" : "hidden";
+  if (shown.length === 0) return group.isNew ? "updates" : "hidden";
   if (group.priority === "low") return "updates";
-  return group.members.some((m) => m.section === "waiting") ? "waiting" : "updates";
+  return shown.some((m) => m.section === "waiting") ? "waiting" : "updates";
 }
 
 /**
- * Puts each row that belongs to a listed group into it (or back out as its own row when it
- * left Waiting and Updates, unless the group gathers its Hidden members), recomputes each group's members, section, `sortAt` and
- * `moreCount`, drops groups left with no members unless they are new or muted (muted ones stay
- * in Hidden) and still have an unlisted member to show, and sorts.
- * A row listed twice keeps its last copy.
+ * Puts each row that belongs to a listed group into it (Hidden rows too; see `gathersHidden`),
+ * recomputes each group's members, section, `sortAt` and `moreCount`, drops groups left with no
+ * members unless they are new or muted (muted ones stay in Hidden) and still have an unlisted
+ * member to show, and sorts. A row listed twice keeps its last copy.
  */
 export function reflowEntries(entries: readonly InboxEntry[]): InboxEntry[] {
   const groups: InboxGroup[] = [];
@@ -364,17 +371,9 @@ export function reflowEntries(entries: readonly InboxEntry[]): InboxEntry[] {
   for (const group of groups) for (const key of group.memberKeys) if (!owner.has(key)) owner.set(key, group);
 
   const out: InboxEntry[] = [];
-  const hidden: InboxRow[] = [];
   for (const row of loose.values()) {
     const group = owner.get(row.key);
-    if (group && absorbs(group, row)) group.members.push(row);
-    else if (group && row.section === "hidden") hidden.push(row);
-    else out.push(row);
-  }
-  const gathering = new Set(groups.filter(gathersHidden));
-  for (const row of hidden) {
-    const group = owner.get(row.key);
-    if (group && gathering.has(group)) group.members.push(row);
+    if (group && (absorbs(group, row) || gathersHidden(group, row))) group.members.push(row);
     else out.push(row);
   }
   for (const group of groups) {
@@ -389,10 +388,11 @@ export function reflowEntries(entries: readonly InboxEntry[]): InboxEntry[] {
     const order = new Map(group.memberKeys.map((key, i) => [key, i]));
     group.members.sort((a, b) => (order.get(a.key) ?? 0) - (order.get(b.key) ?? 0));
     group.moreCount = newIssues ? 0 : group.memberKeys.length - group.members.length;
-    if (group.members.length > 0) {
-      group.sortAt = group.members.reduce((max, m) => (m.sortAt > max ? m.sortAt : max), "");
-    }
     group.section = groupSection(group);
+    // Quiet activity on a Hidden member does not move a group listed outside Hidden.
+    const shown = outsideHidden(group.members);
+    const timed = shown.length > 0 ? shown : group.section === "hidden" ? group.members : [];
+    if (timed.length > 0) group.sortAt = timed.reduce((max, m) => (m.sortAt > max ? m.sortAt : max), "");
     out.push(group);
   }
   return out.sort(compareRows);
@@ -552,7 +552,8 @@ export function hiddenActivitySince(
   const out: HiddenActivity = { items: 0, pushes: 0, rebases: 0, merged: 0, closed: 0 };
   const seen = new Set<SubjectKey>();
   const sinceMs = Date.parse(since);
-  for (const row of entries.flatMap((e) => (isGroup(e) ? e.members : [e]))) {
+  // Hidden members of a group listed outside Hidden are not in Hidden's list, so they are left out.
+  for (const row of entries.flatMap((e) => (isGroup(e) ? (e.section === "hidden" ? e.members : []) : [e]))) {
     if (seen.has(row.key)) continue;
     seen.add(row.key);
     if (row.section !== "hidden" || row.reasons.includes("closedByAuthor")) continue;

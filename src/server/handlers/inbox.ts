@@ -25,8 +25,8 @@ import type { ServerCtx } from "../ctx.ts";
 import { withoutQuietDone, workerConfig } from "./derive-now.ts";
 
 /**
- * Every workstream that gets a row: Mark is involved in a member, has not seen it yet, or
- * muted it (it shows in Hidden).
+ * Every workstream that gets a row: Mark is involved in a member, has not seen it yet, muted
+ * it (it shows in Hidden), or a member has a notification thread.
  * Members with no subject row (listing-only) count as authored by the stack's author.
  */
 export function loadWorkstreamInputs(ctx: ServerCtx, rowKeys: ReadonlySet<SubjectKey> = new Set()): WorkstreamInput[] {
