@@ -77,6 +77,7 @@ export function prCore(shape: QueryShape): string {
   return `fragment PrCore on PullRequest {
   id number title state isDraft author { login __typename } body
   baseRefName headRefName baseRefOid headRefOid mergedAt closedAt updatedAt reviewDecision
+  comments { totalCount }
   reviewRequests(first: 20) { nodes { requestedReviewer { __typename ... on User { login } ... on Team { slug } ... on Bot { login } } } }
   latestReviews(first: 20) { nodes { id state author { login } submittedAt } }
   closingIssuesReferences(first: 5) { nodes { ${LINKED} } }
@@ -87,6 +88,7 @@ export function prCore(shape: QueryShape): string {
 
 export const ISSUE_CORE = `fragment IssueCore on Issue {
   id number title state stateReason author { login __typename } body createdAt updatedAt closedAt
+  comments { totalCount }
   assignees(first: 10) { nodes { login } }
   labels(first: 20) { nodes { name } }
   issueType { name }

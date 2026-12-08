@@ -5,6 +5,8 @@ import styles from "./HelpOverlay.module.css";
 const SHORTCUTS: [keys: string, action: string][] = [
   ["j / k", "Next / previous thread"],
   ["n / p", "Next (older) / previous round"],
+  ["] / [", "Next / previous new comment"],
+  ["c", "New only: fold old comments, or show all"],
   ["o / Enter", "Open on GitHub"],
   ["x", "Expand or collapse groups in the focused round"],
   ["l / h", "Expand or collapse the selected workstream"],

@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import type { UserConfig } from "../config/schema.ts";
 import { resolveConfig } from "../config/load.ts";
 import { ENRICH_PRIORITY } from "../core/enrich-plan.ts";
-import { batchMetaKey, openPullsMetaKey } from "../core/meta-keys.ts";
+import { batchMetaKey, META, openPullsMetaKey } from "../core/meta-keys.ts";
 import type { SubjectKind, SubjectOrigin } from "../core/types.ts";
 import { Governor, MemoryApiCallLog } from "../github/budget.ts";
 import { RateLimitedError } from "../github/errors.ts";
@@ -229,6 +229,22 @@ describe("enrichJob", () => {
     expect(isDirty(t.db, "a/old#2")).toBe(false);
     expect(isDirty(t.db, `${REPO}#1`)).toBe(true);
     expect(await urgentEnrichJob.run(t.ctx)).toBe("idle");
+  });
+
+  test("records why urgent subjects wait on the budget, and clears it once they run", async () => {
+    const t = setup([{ number: 1, threadAgeDays: 1 }]);
+    const spend = { at: START, resource: "graphql", workClass: "enrich", request: "graphql octo/repo", status: 200 } as const;
+    t.apiLog.append({ ...spend, cost: 5000, remaining: null, resetAt: null, durationMs: 1 });
+    expect(await urgentEnrichJob.run(t.ctx)).toBe("idle");
+    expect(getMeta(t.db, META.enrichBlocked)).toBeUndefined();
+
+    markDirty(t.db, [`${REPO}#1`], START.toISOString(), ENRICH_PRIORITY.urgent);
+    expect(await urgentEnrichJob.run(t.ctx)).toBe("idle");
+    expect(JSON.parse(getMeta(t.db, META.enrichBlocked) ?? "null")).toEqual({ reason: "hourlyCap", until: null });
+
+    t.advance(61 * 60_000);
+    expect(await urgentEnrichJob.run(t.ctx)).toBe("worked");
+    expect(getMeta(t.db, META.enrichBlocked)).toBeUndefined();
   });
 
   test("rebuilds workstreams for an overview repo right after a batch", async () => {

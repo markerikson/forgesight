@@ -1,4 +1,4 @@
-import { decideAllowed, type RemainingQuota } from "../core/budget.ts";
+import { type BudgetBlock, type BudgetState, budgetBlock, decideAllowed, type RemainingQuota } from "../core/budget.ts";
 import type { ApiCallRecord, Resource, WorkClass } from "./types.ts";
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -55,15 +55,22 @@ export class Governor {
 
   allowed(resource: Resource): Set<WorkClass> {
     const now = this.clock();
-    return decideAllowed(
-      {
-        spend: this.log.spendSince(resource, new Date(now.getTime() - HOUR_MS)),
-        cap: resource === "graphql" ? this.caps.graphqlPerHour : this.caps.restPerHour,
-        remaining: this.remaining[resource] ?? null,
-        pausedUntil: this.paused,
-      },
-      now,
-    );
+    return decideAllowed(this.state(resource, now), now);
+  }
+
+  /** Why `workClass` may not spend on `resource` right now, or null when it may. */
+  blocked(resource: Resource, workClass: WorkClass): BudgetBlock | null {
+    const now = this.clock();
+    return budgetBlock(this.state(resource, now), now, workClass);
+  }
+
+  private state(resource: Resource, now: Date): BudgetState {
+    return {
+      spend: this.log.spendSince(resource, new Date(now.getTime() - HOUR_MS)),
+      cap: resource === "graphql" ? this.caps.graphqlPerHour : this.caps.restPerHour,
+      remaining: this.remaining[resource] ?? null,
+      pausedUntil: this.paused,
+    };
   }
 
   record(call: ApiCallRecord): void {

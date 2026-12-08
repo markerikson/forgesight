@@ -226,6 +226,33 @@
   font-size: 12px;
 }
 
+.unloaded {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 0 6px;
+  color: var(--fg-fade);
+  font-size: 12px;
+}
+
+.unloaded button {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  cursor: pointer;
+}
+
+.unloaded button:disabled {
+  color: var(--fg-fade);
+  cursor: default;
+}
+
+.unloadedBusy {
+  font-style: italic;
+}
+
 .lastVisit {
   display: flex;
   align-items: center;

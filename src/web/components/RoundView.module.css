@@ -35,6 +35,93 @@
   font-weight: 600;
 }
 
+.jump {
+  padding: 0 6px;
+  border: 1px solid var(--new);
+  border-radius: var(--radius);
+  background: var(--new-bg);
+  color: var(--fg);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.modes {
+  display: inline-flex;
+}
+
+.modes button {
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  background: none;
+  color: var(--fg-mute);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.modes button:first-child {
+  border-radius: var(--radius) 0 0 var(--radius);
+}
+
+.modes button:last-child {
+  border-left: none;
+  border-radius: 0 var(--radius) var(--radius) 0;
+}
+
+.modes button[aria-pressed="true"] {
+  background: var(--bg-active);
+  color: var(--fg);
+}
+
+.fold {
+  padding: 2px 0 2px 8px;
+  margin-left: -10px;
+}
+
+.replyFold {
+  margin-left: 10px;
+}
+
+.foldToggle {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--fg-fade);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.foldToggle:hover {
+  color: var(--fg-mute);
+}
+
+.chevron {
+  width: 10px;
+}
+
+.lastVisit {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 0;
+  color: var(--new);
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+
+.lastVisit::before,
+.lastVisit::after {
+  content: "";
+  flex: 1;
+  border-top: 1px solid var(--new);
+}
+
 .hidden,
 .time {
   color: var(--fg-fade);

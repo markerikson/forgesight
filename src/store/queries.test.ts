@@ -10,6 +10,7 @@ import {
   markDirty,
   MAX_ENRICH_ATTEMPTS,
   recordEnrichError,
+  requestHistory,
   saveEnrichment,
   subjectsByKeys,
 } from "./subjects.ts";
@@ -217,6 +218,36 @@ describe("subjects", () => {
       { seq: startSeq + 2, kind: "raw", subjectKey: "o/r#1" },
       { seq: startSeq + 3, kind: "raw", subjectKey: "o/r#1" },
     ]);
+  });
+
+  test("saveEnrichment stores edited comment bodies and keeps other items as first stored", () => {
+    const db = memoryDb();
+    ensureSubjects(db, [pr("o/r#1")]);
+    const item = (nodeId: string, typename: string, body: string) => ({
+      nodeId,
+      typename,
+      createdAt: T0,
+      raw: { nodeId, body },
+    });
+    saveEnrichment(db, enrichment("o/r#1", { timelineItems: [item("c1", "IssueComment", "v1"), item("e1", "LabeledEvent", "v1")] }), T1);
+    saveEnrichment(db, enrichment("o/r#1", { timelineItems: [item("c1", "IssueComment", "v2"), item("e1", "LabeledEvent", "v2")] }), T2);
+    const items = timelineFor(db, "o/r#1");
+    expect(items.map((i) => [i.nodeId, (i.raw as { body: string }).body, i.fetchedAt])).toEqual([
+      ["c1", "v2", T1],
+      ["e1", "v1", T1],
+    ]);
+  });
+
+  test("a history request stays set until a fetch that loaded the history", () => {
+    const db = memoryDb();
+    ensureSubjects(db, [pr("o/r#1")]);
+    requestHistory(db, "o/r#1", T0);
+    requestHistory(db, "o/r#1", T1);
+    expect(getSubject(db, "o/r#1")?.historyRequestedAt).toBe(T0);
+    saveEnrichment(db, enrichment("o/r#1"), T1);
+    expect(getSubject(db, "o/r#1")?.historyRequestedAt).toBe(T0);
+    saveEnrichment(db, enrichment("o/r#1", { historyLoaded: true }), T2);
+    expect(getSubject(db, "o/r#1")?.historyRequestedAt).toBeNull();
   });
 
   test("saveEnrichment throws for an unknown subject and writes nothing", () => {

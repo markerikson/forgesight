@@ -7,6 +7,71 @@
 
 .new {
   border-left-color: var(--new);
+  background: var(--new-bg);
+}
+
+.folded {
+  padding-top: 2px;
+  padding-bottom: 2px;
+}
+
+.chevron {
+  flex: none;
+  width: 12px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--fg-fade);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.snippet {
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+}
+
+.snippetText {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.snippet:hover,
+.chevron:hover {
+  color: var(--fg);
+}
+
+.replyCount {
+  flex: none;
+  white-space: pre;
+  color: var(--fg-fade);
+}
+
+.clamp {
+  max-height: 9em;
+  overflow: hidden;
+}
+
+.clamp.faded {
+  mask-image: linear-gradient(to bottom, black calc(100% - 3em), transparent);
+}
+
+.showMore {
+  margin-top: 2px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--info);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
 }
 
 .line {
@@ -32,12 +97,22 @@
 }
 
 .reply {
-  margin-left: 4px;
+  margin-left: 10px;
 }
 
 .answer {
   background: color-mix(in srgb, var(--success) 8%, transparent);
   box-shadow: inset 2px 0 0 var(--success);
+}
+
+.editedTag {
+  margin-left: 4px;
+  padding: 0 4px;
+  border: 1px solid var(--new);
+  border-radius: var(--radius);
+  color: var(--new);
+  font-size: 11px;
+  font-weight: normal;
 }
 
 .answerTag {

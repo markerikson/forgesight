@@ -62,14 +62,14 @@ function mapItem(typename: string, raw: Raw, repo: string): MappedItem {
         kind: "comment",
         actor: toActor(raw.author),
         body: str(raw.body) ?? "",
-        data: { ...(str(raw.url) ? { url: str(raw.url) } : {}) },
+        data: { ...(str(raw.url) ? { url: str(raw.url) } : {}), editedAt: str(raw.lastEditedAt) },
       };
     case "DiscussionComment":
       return {
         kind: "comment",
         actor: toActor(raw.author),
         body: str(raw.body) ?? "",
-        data: { url: str(raw.url), replyTo: str(obj(raw.replyTo)?.id) },
+        data: { url: str(raw.url), replyTo: str(obj(raw.replyTo)?.id), editedAt: str(raw.lastEditedAt) },
       };
     case "DiscussionAnswer":
       return { kind: "answered", actor, data: { target: str(raw.commentId) } };

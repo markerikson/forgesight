@@ -87,9 +87,10 @@ describe("buildSubjectBatchQuery", () => {
     for (const fragment of ["PrCore", "PrItems", "IssueCore", "IssueItems"]) {
       expect(built.query).toContain(`fragment ${fragment} on`);
     }
-    for (const banned of ["files", "changedFiles", "additions", "deletions", "totalCount"]) {
+    for (const banned of ["files", "changedFiles", "additions", "deletions"]) {
       expect(built.query).not.toMatch(new RegExp(`\\b${banned}\\b`));
     }
+    expect(built.query).not.toMatch(/\bcommits\s*\{\s*totalCount/);
     expect(built.query).toMatchSnapshot();
   });
 

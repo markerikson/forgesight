@@ -15,10 +15,12 @@ import {
   toggleUnread,
   toggleWorkstreamMute,
 } from "../store/actions.ts";
+import { jumpToNewComment } from "../jump.ts";
 import { useAppStore } from "../store/hooks.ts";
 import { refreshNow, undoLatest } from "../store/state-api.ts";
 import {
   groupId,
+  focusNewToggled,
   groupsToggled,
   helpClosed,
   helpToggled,
@@ -44,6 +46,8 @@ export interface KeyInput {
 export type KeyAction =
   | { type: "move"; delta: number }
   | { type: "round"; delta: number }
+  | { type: "jumpNew"; direction: 1 | -1 }
+  | { type: "focusNew" }
   | { type: "open" }
   | { type: "toggleGroups" }
   | { type: "expand" }
@@ -135,6 +139,12 @@ export function keyAction(e: KeyInput, afterG: boolean, menuOpen = false): KeyAc
       return { type: "round", delta: 1 };
     case "p":
       return { type: "round", delta: -1 };
+    case "]":
+      return { type: "jumpNew", direction: 1 };
+    case "[":
+      return { type: "jumpNew", direction: -1 };
+    case "c":
+      return { type: "focusNew" };
     case "o":
     case "Enter":
       return { type: "open" };
@@ -251,6 +261,7 @@ export function useKeyboardNav(): void {
           case "unsubscribe":
           case "toggleUnread":
           case "round":
+          case "jumpNew":
             return;
           default:
             break;
@@ -272,6 +283,12 @@ export function useKeyboardNav(): void {
           store.dispatch(roundFocused(next));
           break;
         }
+        case "jumpNew":
+          jumpToNewComment(action.direction);
+          break;
+        case "focusNew":
+          store.dispatch(focusNewToggled());
+          break;
         case "open": {
           const url = subject?.githubUrl ?? row?.url;
           if (url) window.open(url, "_blank", "noopener,noreferrer");

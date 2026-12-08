@@ -27,6 +27,7 @@ function subject(kind: SubjectRecord["kind"], raw: Record<string, unknown> = {},
     priority: 0,
     enrichError: null,
     enrichAttempts: 0,
+    historyRequestedAt: null,
     raw,
   };
 }

@@ -89,6 +89,7 @@ function derive(opts: Opts) {
     priority: 0,
     enrichError: null,
     enrichAttempts: 0,
+    historyRequestedAt: null,
     raw: { title: "A change", author: user(opts.author ?? "bob"), ...opts.raw },
   };
   const thread: ThreadRecord = {
@@ -1061,6 +1062,13 @@ describe("discussions", () => {
       omittedReplies: 2,
     });
     expect(view.header.url).toBe(`https://github.com/${REPO}/discussions/1`);
+  });
+
+  test("an issue header counts comments GitHub has that the stored timeline lacks", () => {
+    const stored = [comment("alice", "2026-11-21T01:00:00Z", "hi"), comment("carol", "2026-11-21T02:00:00Z", "hello")];
+    expect(derive({ kind: "issue", items: stored, raw: { comments: { totalCount: 5 } } }).header.unloadedComments).toBe(3);
+    expect(derive({ kind: "issue", items: stored, raw: { comments: { totalCount: 2 } } }).header.unloadedComments).toBeUndefined();
+    expect(derive({ kind: "issue", items: stored }).header.unloadedComments).toBeUndefined();
   });
 
   test("an unenriched discussion says so in the opened line", () => {

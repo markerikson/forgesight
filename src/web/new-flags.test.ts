@@ -78,3 +78,10 @@ test("a round stays new when the base round was new from events not shown", () =
   const fresh = detail("acme/app#1", [round([event("old", false)])], null);
   expect(keepNewFlags(quiet, fresh, null).rounds[0]!.isNew).toBe(true);
 });
+
+test("earlier comments loaded while reading are not new", () => {
+  const earlier = { ...event("earlier", false), at: "2026-10-01T00:00:00Z" };
+  const fresh = detail("acme/app#1", [round([earlier, event("old", false), event("new", false)])], null);
+  const kept = keepNewFlags(base, fresh, null);
+  expect(kept.rounds[0]!.entries.map((e) => e.type === "event" && e.event.isNew)).toEqual([false, false, true]);
+});

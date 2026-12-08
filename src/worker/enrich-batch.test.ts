@@ -443,6 +443,21 @@ describe("enrichSubjectFor", () => {
     );
   });
 
+  test("a history request reads the whole timeline, except for discussions", () => {
+    const db = setup([[1, "pr"]]);
+    const pr1 = getSubject(db, `${REPO}#1`);
+    if (!pr1) throw new Error("missing subject");
+    const requested = { ...pr1, timelineSyncedUntil: "2026-11-23T11:00:00.000Z", historyRequestedAt: NOW.toISOString() };
+    expect(enrichSubjectFor(requested, "2026-11-20T00:00:00.000Z", NOW)).toEqual({
+      subjectKey: `${REPO}#1`,
+      kind: "pr",
+      number: 1,
+      since: null,
+      history: true,
+    });
+    expect(enrichSubjectFor({ ...requested, kind: "discussion" }, null, NOW)?.history).toBeUndefined();
+  });
+
   test("clearDirty drops subjects from the queue", () => {
     const db = setup([[2, "other"]]);
     clearDirty(db, [`${REPO}#2`]);

@@ -10,6 +10,7 @@ export const WORKER_META = {
   heartbeatAt: META.heartbeatAt,
   viewerLogin: META.viewerLogin,
   outboxDryRun: META.outboxDryRun,
+  enrichBlocked: META.enrichBlocked,
   lastPollStartedAt: META.lastPollStartedAt,
   lastCheckAt: META.lastCheckAt,
   lastFullAt: META.lastFullAt,

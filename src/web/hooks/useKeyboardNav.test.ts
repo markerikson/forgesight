@@ -14,6 +14,9 @@ describe("keyAction", () => {
     expect(keyAction(key("k"), false)).toEqual({ type: "move", delta: -1 });
     expect(keyAction(key("n"), false)).toEqual({ type: "round", delta: 1 });
     expect(keyAction(key("p"), false)).toEqual({ type: "round", delta: -1 });
+    expect(keyAction(key("]"), false)).toEqual({ type: "jumpNew", direction: 1 });
+    expect(keyAction(key("["), false)).toEqual({ type: "jumpNew", direction: -1 });
+    expect(keyAction(key("c"), false)).toEqual({ type: "focusNew" });
     expect(keyAction(key("o"), false)).toEqual({ type: "open" });
     expect(keyAction(key("Enter"), false)).toEqual({ type: "open" });
     expect(keyAction(key("x"), false)).toEqual({ type: "toggleGroups" });
