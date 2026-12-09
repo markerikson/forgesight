@@ -26,7 +26,7 @@ import { createPoller } from "./poller.ts";
 import { rebaseDetectorJob } from "./rebase-detector.ts";
 import { consoleLogger, Scheduler, WORKER_STATUS_KEY } from "./scheduler.ts";
 import { currentEnv, ENV_PATH, fileChangeWatcher, rejectingGitHubClient } from "./credentials.ts";
-import type { Config } from "../core/config.ts";
+import type { Config, LlmTaskConfig } from "../core/config.ts";
 import { createWorkstreamSummaryJobs } from "./workstream-summaries.ts";
 
 const { values: args } = parseArgs({
@@ -92,14 +92,20 @@ if (error) log.warn("Outbox paused until the config error is fixed; queued GitHu
 
 const stopHeartbeat = startHeartbeat(db, clock);
 const poller = createPoller();
-let llm: LlmClient | null = null;
-try {
-  llm = llmClientFor(config.llm.tasks.workstreamSummary);
-  if (!llm) log.warn(`${ANTHROPIC_API_KEY_ENV} is not set; workstream summaries are off`);
-} catch (err) {
-  log.error(`${err instanceof Error ? err.message : String(err)}; workstream summaries are off`);
+function taskClient(task: LlmTaskConfig, what: string): LlmClient | null {
+  try {
+    const client = llmClientFor(task);
+    if (!client) log.warn(`${ANTHROPIC_API_KEY_ENV} is not set; ${what} are off`);
+    return client;
+  } catch (err) {
+    log.error(`${err instanceof Error ? err.message : String(err)}; ${what} are off`);
+    return null;
+  }
 }
-const summaryJobs = createWorkstreamSummaryJobs({ llm });
+const summaryJobs = createWorkstreamSummaryJobs({
+  llm: taskClient(config.llm.tasks.workstreamSummary, "workstream summaries"),
+  digestLlm: taskClient(config.llm.tasks.digest, "digests"),
+});
 // A tick runs the GitHub jobs in this order until one does work. Subjects opened in the web
 // app go first, then the poll; the outbox sends queued user writes right after it. PR texts
 // for summaries and push rebase checks come before the enrich queue so a long backlog does not hold them back.

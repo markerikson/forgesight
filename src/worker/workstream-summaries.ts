@@ -1,60 +1,32 @@
 import type { Database } from "bun:sqlite";
 import { openPullsMetaKey } from "../core/meta-keys.ts";
-import { costUsd, utcDayStart } from "../core/summaries/cost.ts";
 import {
-  llmRetryDelayMs,
   prTextsToFetch,
   subjectNumber,
   SUMMARY_MIN_INTERVAL_MS,
   summaryDecision,
 } from "../core/summaries/plan.ts";
-import { OUTPUT_SCHEMAS } from "../core/summaries/schema.ts";
-import {
-  buildWorkstreamSummaryRequest,
-  type MemberText,
-  type MemberState,
-  type SummaryRequest,
-} from "../core/summaries/workstream.ts";
+import { buildWorkstreamSummaryRequest, type MemberText, type MemberState } from "../core/summaries/workstream.ts";
 import type { SubjectKey } from "../core/types.ts";
 import type { Workstream } from "../core/workstreams.ts";
 import { fetchPrTexts, PR_TEXTS_MAX } from "../github/queries/pr-texts.ts";
 import type { OpenPull, OpenPullsListing } from "../github/queries/open-pulls.ts";
-import { LlmError, type LlmClient } from "../llm/types.ts";
-import { parseWorkstreamSummary } from "../llm/validate.ts";
-import {
-  claimLlmJobs,
-  completeLlmJob,
-  enqueueLlmJob,
-  failLlmJob,
-  lastLlmJobFor,
-  latestSummary,
-  llmSpendSince,
-  type LlmJobRecord,
-  recordLlmCall,
-  requeueStaleLlmJobs,
-  saveSummary,
-} from "../store/llm.ts";
+import type { LlmClient } from "../llm/types.ts";
+import { enqueueLlmJob, lastLlmJobFor, latestSummary } from "../store/llm.ts";
 import { getMeta } from "../store/meta.ts";
 import { getPrTexts, type PrText, putPrTexts } from "../store/pr-texts.ts";
 import { getSubject } from "../store/subjects.ts";
-import { appendChange } from "../store/views.ts";
 import { listWorkstreams, toWorkstream } from "../store/workstreams.ts";
+import { createLlmJobRunner, type LlmClients, type StoredRequest } from "./llm-jobs.ts";
 import type { Job, JobContext } from "./scheduler.ts";
 
-export const LLM_CONCURRENCY = 2;
-export const LLM_MAX_ATTEMPTS = 3;
-const SUMMARY_MAX_TOKENS = 400;
-/** A job still marked running after this long belongs to a worker that died mid-call. */
-const STALE_RUNNING_MS = 10 * 60 * 1000;
-
-/** What a queued job stores: the request plus the model chosen when it was queued. */
-interface StoredRequest extends SummaryRequest {
-  model: string;
-}
+export { LLM_CONCURRENCY, LLM_MAX_ATTEMPTS } from "./llm-jobs.ts";
 
 export interface WorkstreamSummariesDeps {
   /** `null` when no API key is set: texts still sync, nothing is sent to a model. */
   llm: LlmClient | null;
+  /** Client for digest jobs, from `llm.tasks.digest`. Without one, digests stay queued. */
+  digestLlm?: LlmClient | null;
   /** Workstreams to summarize. Defaults to every stored workstream that is not archived. */
   workstreams?: (db: Database) => Workstream[];
 }
@@ -123,15 +95,13 @@ export interface WorkstreamSummaryJobs {
  *
  * The summaries job queues a summary when a workstream has none yet, or its input hash changed and
  * the last summary is at least 6 hours old (head SHAs are not part of the input, so pushes never
- * queue), then runs up to two queued calls at once while today's spend is under
- * `llm.dailyCapUsd`. Over the cap, jobs stay queued for the next UTC day and the last summary
- * stays shown.
+ * queue), then runs queued LLM jobs, digests included, through `createLlmJobRunner`. Over the
+ * daily cap, jobs stay queued for the next UTC day and the last summary stays shown.
  */
 export function createWorkstreamSummaryJobs(deps: WorkstreamSummariesDeps): WorkstreamSummaryJobs {
   const loadShown = deps.workstreams ?? storedWorkstreams;
   /** PRs GitHub reports as not found; not asked for again until the worker restarts. */
   const unavailable = new Set<string>();
-  let capLoggedFor: string | null = null;
 
   async function syncTexts(ctx: JobContext, workstreams: Workstream[]): Promise<boolean> {
     const { db, gh, governor, clock, log } = ctx;
@@ -229,100 +199,14 @@ export function createWorkstreamSummaryJobs(deps: WorkstreamSummariesDeps): Work
     return queued;
   }
 
-  async function runOne(ctx: JobContext, llm: LlmClient, job: LlmJobRecord): Promise<void> {
-    const { db, config, clock, log } = ctx;
-    const req = JSON.parse(job.requestJson) as StoredRequest;
-    const prices = config.llm.prices;
-    try {
-      const result = await llm.complete({
-        model: req.model,
-        system: req.system,
-        user: req.user,
-        schema: OUTPUT_SCHEMAS[req.schemaName],
-        maxTokens: SUMMARY_MAX_TOKENS,
-      });
-      const cost = costUsd(result.usage, req.model, prices) ?? 0;
-      const finishedAt = clock().toISOString();
-      const parsed = parseWorkstreamSummary(result.output);
-      const error = "error" in parsed ? parsed.error : null;
-      recordLlmCall(db, {
-        jobId: job.id,
-        kind: job.kind,
-        model: result.model,
-        usage: result.usage,
-        costUsd: cost,
-        durationMs: result.durationMs,
-        ok: error === null,
-        error,
-        createdAt: finishedAt,
-      });
-      if ("error" in parsed) {
-        retryOrFail(ctx, job, parsed.error, job.attempts < LLM_MAX_ATTEMPTS);
-        return;
-      }
-      saveSummary(db, {
-        kind: "workstream",
-        subjectKey: job.subjectKey,
-        inputHash: job.inputHash,
-        promptVersion: req.promptVersion,
-        model: result.model,
-        name: parsed.name,
-        text: parsed.summary,
-        status: parsed.status ?? null,
-        outputJson: JSON.stringify(parsed),
-        costUsd: cost,
-        createdAt: finishedAt,
-      });
-      appendChange(db, "workstream", job.subjectKey, finishedAt);
-      completeLlmJob(db, job.id, finishedAt);
-      log.info(`workstream summaries: summarized ${job.subjectKey} ($${cost.toFixed(4)})`);
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      const usage = err instanceof LlmError ? err.usage : null;
-      recordLlmCall(db, {
-        jobId: job.id,
-        kind: job.kind,
-        model: req.model,
-        usage: usage ?? { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-        costUsd: usage ? (costUsd(usage, req.model, prices) ?? 0) : 0,
-        durationMs: null,
-        ok: false,
-        error: message,
-        createdAt: clock().toISOString(),
-      });
-      const retryable = err instanceof LlmError ? err.retryable : false;
-      retryOrFail(ctx, job, message, retryable && job.attempts < LLM_MAX_ATTEMPTS);
-    }
-  }
-
-  function retryOrFail(ctx: JobContext, job: LlmJobRecord, error: string, retry: boolean): void {
-    const now = ctx.clock();
-    const retryAt = retry ? new Date(now.getTime() + llmRetryDelayMs(job.attempts)).toISOString() : null;
-    failLlmJob(ctx.db, job.id, error, now.toISOString(), retryAt);
-    const what = retryAt ? `retrying at ${retryAt}` : "giving up";
-    ctx.log.warn(`workstream summaries: ${job.subjectKey} failed (${error}); ${what}`);
-  }
-
-  async function runQueued(ctx: JobContext, llm: LlmClient): Promise<boolean> {
-    const { db, config, clock, log } = ctx;
-    const now = clock();
-    requeueStaleLlmJobs(db, new Date(now.getTime() - STALE_RUNNING_MS).toISOString());
-    const day = utcDayStart(now);
-    const spent = llmSpendSince(db, day);
-    if (spent >= config.llm.dailyCapUsd) {
-      if (capLoggedFor !== day) {
-        log.warn(`workstream summaries: daily LLM cap $${config.llm.dailyCapUsd} reached ($${spent.toFixed(2)}); waiting for tomorrow`);
-        capLoggedFor = day;
-      }
-      return false;
-    }
-    const jobs = claimLlmJobs(db, now.toISOString(), LLM_CONCURRENCY);
-    if (jobs.length === 0) return false;
-    await Promise.all(jobs.map((job) => runOne(ctx, llm, job)));
-    return true;
-  }
+  const runQueued = createLlmJobRunner();
 
   const llm = deps.llm;
+  const clients: LlmClients = {
+    ...(llm ? { workstream: llm } : {}),
+    ...(deps.digestLlm ? { digest: deps.digestLlm } : {}),
+  };
+  const anyClient = Object.keys(clients).length > 0;
   return {
     texts: {
       name: "workstreamTexts",
@@ -332,15 +216,15 @@ export function createWorkstreamSummaryJobs(deps: WorkstreamSummariesDeps): Work
         return (await syncTexts(ctx, workstreams)) ? "worked" : "idle";
       },
     },
-    summaries: llm && {
+    summaries: anyClient ? {
       name: "workstreamSummaries",
       ownTurn: true,
       async run(ctx) {
-        const workstreams = loadShown(ctx.db);
-        if (workstreams.length === 0) return "idle";
-        queueSummaries(ctx, workstreams);
-        return (await runQueued(ctx, llm)) ? "worked" : "idle";
+        const workstreams = llm ? loadShown(ctx.db) : [];
+        if (workstreams.length > 0) queueSummaries(ctx, workstreams);
+        // Digests are queued by the web app, so the queue runs even with no workstreams.
+        return (await runQueued(ctx, clients)) ? "worked" : "idle";
       },
-    },
+    } : null,
   };
 }

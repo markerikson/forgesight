@@ -10,7 +10,7 @@ import type { OpenPull, OpenPullsListing } from "../github/queries/open-pulls.ts
 import type { GqlErrorEntry } from "../github/types.ts";
 import { FakeLlmClient } from "../llm/fake.ts";
 import { LlmError } from "../llm/types.ts";
-import { latestWorkstreamSummaries, llmSpendSince } from "../store/llm.ts";
+import { enqueueLlmJob, latestWorkstreamSummaries, llmSpendSince } from "../store/llm.ts";
 import { setMeta } from "../store/meta.ts";
 import { getPrTexts } from "../store/pr-texts.ts";
 import { memoryDb } from "../store/test-db.ts";
@@ -149,6 +149,27 @@ describe("workstream summaries job", () => {
     expect(createWorkstreamSummaryJobs({ llm: null }).summaries).toBeNull();
   });
 
+  test("digest jobs go to the digest client and wait while there is none", async () => {
+    const { db, ctx } = setup();
+    const request = { promptVersion: 1, system: "s", user: "u", schemaName: "repo_digest", inputHash: "h", model: "m" };
+    enqueueLlmJob(
+      db,
+      { kind: "digest", subjectKey: `${REPO}:hidden`, inputHash: "h", requestJson: JSON.stringify(request) },
+      ctx.clock().toISOString(),
+    );
+    const llm = new FakeLlmClient();
+    const workstreamOnly = createWorkstreamSummaryJobs({ llm, workstreams: () => [] });
+    expect(await workstreamOnly.summaries?.run(ctx)).toBe("idle");
+    expect(llm.requests).toHaveLength(0);
+
+    const digestLlm = new FakeLlmClient();
+    const both = createWorkstreamSummaryJobs({ llm, digestLlm, workstreams: () => [] });
+    expect(await both.summaries?.run(ctx)).toBe("worked");
+    expect(llm.requests).toHaveLength(0);
+    expect(digestLlm.requests).toHaveLength(1);
+    expect(createWorkstreamSummaryJobs({ llm: null, digestLlm }).summaries).not.toBeNull();
+  });
+
   test("fetches member texts, summarizes once, then stays idle", async () => {
     const { db, gh, ctx, setPr } = setup();
     setPr(pr(1));
@@ -160,13 +181,13 @@ describe("workstream summaries job", () => {
     expect(gh.calls).toHaveLength(1);
     expect([...getPrTexts(db, REPO, [1, 2]).keys()]).toEqual([1, 2]);
     expect(llm.requests).toHaveLength(1);
-    expect(llm.requests[0]?.model).toBe("claude-haiku-4-5");
+    expect(llm.requests[0]?.model).toBe("claude-haiku-5-5");
     expect(llm.requests[0]?.user).toContain("## #1 Step 1");
 
     const summary = latestWorkstreamSummaries(db).get(`${REPO}:ws:1`);
     expect(summary).toMatchObject({ name: "Auth rework", text: "Moves login to tokens.", status: null });
-    // 1000 input + 100 output tokens at Haiku prices
-    expect(llmSpendSince(db, "2026-11-24T00:00:00.000Z")).toBeCloseTo(0.0015, 6);
+    // 1000 input + 100 output tokens at Haiku 5.5 prices
+    expect(llmSpendSince(db, "2026-11-24T00:00:00.000Z")).toBeCloseTo(0.00015, 7);
 
     expect(await job.run(ctx)).toBe("idle");
     expect(gh.calls).toHaveLength(1);
@@ -280,7 +301,7 @@ describe("workstream summaries job", () => {
   });
 
   test("over the daily cap, jobs wait and the last summary stays", async () => {
-    const { db, ctx, setPr, advance } = setup({ llm: { dailyCapUsd: 0.001 } });
+    const { db, ctx, setPr, advance } = setup({ llm: { dailyCapUsd: 0.0001 } });
     setPr(pr(1));
     const llm = new FakeLlmClient(() => ({ name: "First", summary: "First summary." }));
     const job = bothJobs({ llm, workstreams: () => [workstream(1, [1])] });

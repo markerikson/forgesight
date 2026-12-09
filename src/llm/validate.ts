@@ -1,5 +1,30 @@
 import { type } from "arktype";
+import { type DigestMeta, finishDigest, type StoredDigest } from "../core/summaries/digest.ts";
 import type { WorkstreamSummaryOutput } from "../core/summaries/schema.ts";
+
+const note = type({ pr: "number.integer", why: "string" });
+
+const digest = type({
+  headline: "string > 0",
+  themes: type({
+    title: "string > 0",
+    why: "string",
+    landed: "string",
+    inProgress: "string",
+    keyPrs: "number.integer[]",
+  })
+    .array()
+    .atLeastLength(1),
+  notable: note.array(),
+  "mine?": type({ pr: "number.integer", area: "string", why: "string" }).array(),
+});
+
+/** Validates a digest and drops PR numbers the input did not list. Returns an error message instead of throwing. */
+export function parseDigest(raw: unknown, meta: DigestMeta): StoredDigest | { error: string } {
+  const out = digest(raw);
+  if (out instanceof type.errors) return { error: `Invalid digest: ${out.summary}` };
+  return finishDigest({ ...out, mine: out.mine ?? [] }, meta);
+}
 
 const workstreamSummary = type({
   name: "string > 0",

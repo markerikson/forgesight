@@ -14,6 +14,8 @@ interface ChangedEvent {
   keys: string[];
   /** Workstreams whose membership, name or state changed. */
   workstreams?: string[];
+  /** Digest scopes with a new digest or a failed attempt. */
+  digests?: string[];
 }
 
 function parse<T>(event: MessageEvent): T | null {
@@ -31,6 +33,7 @@ export function startEvents(store: AppStore): () => void {
   let stopped = false;
   let pending = new Set<string>();
   let pendingWorkstreams = new Set<string>();
+  let pendingDigests = new Set<string>();
   let flushTimer: ReturnType<typeof setTimeout> | null = null;
   let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -38,14 +41,17 @@ export function startEvents(store: AppStore): () => void {
     flushTimer = null;
     const keys = [...pending];
     const workstreams = [...pendingWorkstreams];
+    const digests = [...pendingDigests];
     pending = new Set();
     pendingWorkstreams = new Set();
+    pendingDigests = new Set();
     // The inbox list carries the workstream groups, so the LIST tag refreshes them too.
     store.dispatch(
       api.util.invalidateTags([
         { type: "Inbox", id: "LIST" },
         ...keys.map((key) => ({ type: "Subject" as const, id: key })),
         ...workstreams.map((id) => ({ type: "Workstream" as const, id })),
+        ...digests.map((id) => ({ type: "Digest" as const, id })),
       ]),
     );
   };
@@ -62,7 +68,7 @@ export function startEvents(store: AppStore): () => void {
     es.onopen = () => {
       store.dispatch(connectionChanged("open"));
       // Without a resume point nothing is replayed, so refetch what the stream would have reported.
-      if (resume === 0) store.dispatch(api.util.invalidateTags(["Inbox", "Subject", "Workstream", "Status"]));
+      if (resume === 0) store.dispatch(api.util.invalidateTags(["Inbox", "Subject", "Workstream", "Status", "Digest"]));
     };
     es.onerror = () => {
       if (es.readyState !== EventSource.CLOSED) {
@@ -80,6 +86,7 @@ export function startEvents(store: AppStore): () => void {
       }
       for (const key of data?.keys ?? []) pending.add(key);
       for (const id of data?.workstreams ?? []) pendingWorkstreams.add(id);
+      for (const id of data?.digests ?? []) pendingDigests.add(id);
       flushTimer ??= setTimeout(flush, CHANGE_BATCH_MS);
     });
     es.addEventListener("status", (event) => {
@@ -87,7 +94,7 @@ export function startEvents(store: AppStore): () => void {
       if (status) store.dispatch(api.util.upsertQueryData("getStatus", undefined, status));
     });
     es.addEventListener("reset", () => {
-      store.dispatch(api.util.invalidateTags(["Inbox", "Subject", "Workstream", "Status"]));
+      store.dispatch(api.util.invalidateTags(["Inbox", "Subject", "Workstream", "Status", "Digest"]));
     });
   };
 

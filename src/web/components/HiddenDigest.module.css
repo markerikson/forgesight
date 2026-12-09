@@ -1,0 +1,143 @@
+.activity {
+  margin: 0;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--border);
+  color: var(--fg-mute);
+  font-size: 12px;
+}
+
+.linkButton {
+  margin-left: 8px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.linkButton:hover {
+  text-decoration: underline;
+}
+
+.linkButton:disabled {
+  color: var(--fg-fade);
+  cursor: default;
+  text-decoration: none;
+}
+
+.block {
+  padding: 6px 12px 8px;
+  border-bottom: 1px solid var(--border);
+  font-size: 12px;
+}
+
+.block > .linkButton {
+  margin-left: 0;
+}
+
+.header {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.meta {
+  flex: 1;
+  min-width: 0;
+  color: var(--fg-mute);
+}
+
+.status {
+  color: var(--fg-fade);
+}
+
+.actions {
+  flex: none;
+}
+
+.headline,
+.headlineClamped {
+  margin: 4px 0;
+  line-height: 1.4;
+}
+
+.headlineClamped {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+}
+
+.details {
+  margin-bottom: 4px;
+}
+
+.themes,
+.notes {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.themes > li,
+.notes > li {
+  margin: 3px 0;
+  line-height: 1.4;
+}
+
+.themeTitle {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--fg);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.prs {
+  margin-left: 6px;
+}
+
+.pr {
+  margin-right: 4px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  cursor: pointer;
+}
+
+.pr:hover {
+  text-decoration: underline;
+}
+
+.theme {
+  margin: 2px 0 6px 14px;
+}
+
+.theme dt {
+  color: var(--fg-mute);
+  font-size: 11px;
+}
+
+.theme dd {
+  margin: 0 0 3px;
+}
+
+.subhead {
+  margin: 8px 0 2px;
+  color: var(--fg-mute);
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+
+.area {
+  color: var(--fg-mute);
+}

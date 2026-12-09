@@ -11,6 +11,15 @@ const repoEntry = type({
   "trunks?": "string[]",
   "rebaseIgnore?": "string[]",
   "subscribedIssueComments?": "'updates' | 'hidden'",
+  "digests?": "boolean",
+  "areas?": type({
+    "+": "reject",
+    id: "string > 0",
+    label: "string > 0",
+    "strong?": "string[]",
+    "weak?": "string[]",
+    describe: "string > 0",
+  }).array(),
   "workstreams?": {
     "+": "reject",
     "forkMinSize?": "number.integer >= 2",
@@ -105,6 +114,7 @@ export const userConfigSchema = type({
     "tasks?": {
       "+": "reject",
       "workstreamSummary?": llmTask,
+      "digest?": llmTask,
     },
     "prices?": type({ "[string]": modelPrice }),
   },

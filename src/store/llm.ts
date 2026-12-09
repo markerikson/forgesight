@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
 import type { LlmUsage } from "../core/summaries/cost.ts";
 
-export type LlmJobKind = "workstream";
+export type LlmJobKind = "workstream" | "digest";
 export type LlmJobStatus = "queued" | "running" | "done" | "failed" | "superseded";
 
 export interface LlmJobRecord {
@@ -86,14 +86,26 @@ export function enqueueLlmJob(db: Database, job: EnqueueLlmJob, now: string): nu
   })();
 }
 
-/** Marks up to `limit` due queued jobs as running, oldest first, and returns them. */
-export function claimLlmJobs(db: Database, now: string, limit: number): LlmJobRecord[] {
+/**
+ * Marks up to `limit` due queued jobs as running and returns them. Digests go first because
+ * someone is waiting on the page for them; otherwise oldest first. `kinds` limits the claim to
+ * the kinds the caller can run.
+ */
+export function claimLlmJobs(
+  db: Database,
+  now: string,
+  limit: number,
+  kinds: readonly LlmJobKind[] = ["workstream", "digest"],
+): LlmJobRecord[] {
+  if (kinds.length === 0) return [];
   return db.transaction(() => {
     const rows = db
-      .query<LlmJobRow, [string, number]>(
-        `SELECT * FROM llm_jobs WHERE status = 'queued' AND run_after <= ? ORDER BY id LIMIT ?`,
+      .query<LlmJobRow, (string | number)[]>(
+        `SELECT * FROM llm_jobs WHERE status = 'queued' AND run_after <= ?
+         AND kind IN (${kinds.map(() => "?").join(", ")})
+         ORDER BY kind = 'digest' DESC, id LIMIT ?`,
       )
-      .all(now, limit);
+      .all(now, ...kinds, limit);
     const claim = db.query(
       `UPDATE llm_jobs SET status = 'running', attempts = attempts + 1, started_at = ? WHERE id = ?`,
     );
@@ -282,6 +294,20 @@ export function latestSummary(
        ORDER BY created_at DESC, id DESC LIMIT 1`,
     )
     .get(kind, subjectKey);
+  return row ? toSummary(row) : null;
+}
+
+export function getSummary(
+  db: Database,
+  kind: LlmJobKind,
+  subjectKey: string,
+  inputHash: string,
+): SummaryRecord | null {
+  const row = db
+    .query<SummaryRow, [string, string, string]>(
+      "SELECT * FROM summaries WHERE kind = ? AND subject_key = ? AND input_hash = ?",
+    )
+    .get(kind, subjectKey, inputHash);
   return row ? toSummary(row) : null;
 }
 

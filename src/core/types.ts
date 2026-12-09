@@ -167,4 +167,4 @@ export interface SubjectViewRecord {
  * `stack`: a subject's workstream membership changed (key = subject key; re-derives it).
  * `workstream`: a workstream's rows or state changed (key = workstream id).
  */
-export type ChangeKind = "raw" | "view" | "state" | "status" | "stack" | "workstream";
+export type ChangeKind = "raw" | "view" | "state" | "status" | "stack" | "workstream" | "digest";

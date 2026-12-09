@@ -182,6 +182,8 @@ All keys are optional. Defaults are in [`src/config/defaults.ts`](src/config/def
 | `repos.*.rebaseIgnore` | `[]` | Globs for files a rebase may change |
 | `repos.*.subscribedIssueComments` | `"hidden"` | Where comments go on issues you only subscribe to: `"hidden"` or `"updates"` |
 | `repos.*.workstreams.groups` | `[]` | Extra grouping rules: `{ name, titles?, branches?, authors? }` |
+| `repos.*.digests` | on for `overview` repos | Activity digest above the Hidden list |
+| `repos.*.areas` | React and processing-performance areas for `replayio/backend` | Topics flagged under "In your areas" in digests: `{ id, label, strong?, weak?, describe }`. `strong` keyword matches always count; `weak` matches count when the model agrees |
 | `bots`, `contentRules` | built-in list | How bot and agent comments are shown: `hidden`, `collapsed`, or `show`. A rule with the same `id` as a default replaces it |
 | `ranking.reviewRequestMaxAgeDays` | `7` | When a quiet review request stops counting as Waiting |
 | `polling.backfillDays` | `90` | How far back the first poll reads |
@@ -192,7 +194,8 @@ All keys are optional. Defaults are in [`src/config/defaults.ts`](src/config/def
 | `server.port` | `4630` | Web app port |
 | `server.allowedHosts` | `["localhost", "127.0.0.1"]` | Host headers the web app accepts |
 | `llm.dailyCapUsd` | `2` | Daily cap on summary spend |
-| `llm.tasks.workstreamSummary.model` | `"claude-haiku-4-5"` | Model for workstream summaries |
+| `llm.tasks.workstreamSummary.model` | `"claude-haiku-5-5"` | Model for workstream summaries |
+| `llm.tasks.digest.model` | `"claude-haiku-5-5"` | Model for activity digests |
 
 ## Self-hosting
 
