@@ -26,27 +26,35 @@ interface ChangeBatch {
   seq: number;
   keys: string[];
   workstreams: string[];
+  digests: string[];
 }
 
 function changedEvent(batch: ChangeBatch): string {
-  const data = batch.workstreams.length > 0 ? batch : { seq: batch.seq, keys: batch.keys };
+  const data = {
+    seq: batch.seq,
+    keys: batch.keys,
+    ...(batch.workstreams.length > 0 && { workstreams: batch.workstreams }),
+    ...(batch.digests.length > 0 && { digests: batch.digests }),
+  };
   return `event: changed\nid: ${batch.seq}\ndata: ${JSON.stringify(data)}\n\n`;
 }
 
-/** Subject keys from `view` changes and workstream ids from `workstream` changes. */
+/** Subject keys from `view` changes, workstream ids from `workstream` changes and scope keys from `digest` changes. */
 function collect(changes: ReturnType<typeof changesAfter>, upTo = Infinity): Omit<ChangeBatch, "seq"> {
   const keys = new Set<string>();
   const workstreams = new Set<string>();
+  const digests = new Set<string>();
   for (const c of changes) {
     if (c.seq > upTo || !c.subjectKey) continue;
     if (c.kind === "view") keys.add(c.subjectKey);
     else if (c.kind === "workstream") workstreams.add(c.subjectKey);
+    else if (c.kind === "digest") digests.add(c.subjectKey);
   }
-  return { keys: [...keys], workstreams: [...workstreams] };
+  return { keys: [...keys], workstreams: [...workstreams], digests: [...digests] };
 }
 
 function hasChanges(batch: Omit<ChangeBatch, "seq">): boolean {
-  return batch.keys.length > 0 || batch.workstreams.length > 0;
+  return batch.keys.length > 0 || batch.workstreams.length > 0 || batch.digests.length > 0;
 }
 
 function statusEvent(status: object): string {

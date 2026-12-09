@@ -4,7 +4,7 @@ import { fnv1a64 } from "./hash.ts";
 import { type SchemaName, WORKSTREAM_SUMMARY_SCHEMA } from "./schema.ts";
 
 /** Bump when the prompt or output shape changes; it is part of the input hash. */
-export const WORKSTREAM_PROMPT_VERSION = 1;
+export const WORKSTREAM_PROMPT_VERSION = 2;
 
 /** Total description characters across all members, split evenly. Bounds the cost of big stacks. */
 export const DESCRIPTION_BUDGET = 24_000;

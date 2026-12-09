@@ -32,7 +32,7 @@ describe("buildWorkstreamSummaryRequest", () => {
   test("lists members base first with state flags", () => {
     const req = buildWorkstreamSummaryRequest(ws, texts());
     expect(req.schemaName).toBe("workstream_summary");
-    expect(req.promptVersion).toBe(1);
+    expect(req.promptVersion).toBe(2);
     expect(req.inputHash).toMatch(/^[0-9a-f]{16}$/);
     expect(req.user).toMatchSnapshot();
     expect(req.system).toMatchSnapshot();

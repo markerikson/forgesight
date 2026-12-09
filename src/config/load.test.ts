@@ -36,7 +36,7 @@ describe("resolveConfig", () => {
   test("empty user config gives the defaults", () => {
     const config = resolveConfig({});
     expect(config.me).toBeNull();
-    expect(Object.keys(config.repos)).toEqual(["*"]);
+    expect(Object.keys(config.repos)).toEqual(["*", "replayio/backend"]);
     expect(config.repos["*"]).toMatchObject({
       mode: "normal",
       batchSize: 10,
@@ -113,6 +113,13 @@ describe("resolveConfig", () => {
     expect(glob?.test("lib/src/toolResultFingerprints.json")).toBe(false);
     expect(glob?.test("src/toolResultFingerprints.json.bak")).toBe(false);
     expect(resolveConfig({}).repos["*"]?.rebaseIgnore).toEqual([]);
+  });
+
+  test("area strong keywords match case, weak keywords ignore it", () => {
+    const [react, perf] = repoConfig(resolveConfig({}), "replayio/backend").areas;
+    expect(react?.strong.some((r) => r.test("React render facts"))).toBe(true);
+    expect(react?.strong.some((r) => r.test("react to failed uploads"))).toBe(false);
+    expect(perf?.weak.some((r) => r.test("Faster processing"))).toBe(true);
   });
 
   test("workstream settings resolve field by field per repo", () => {
@@ -223,8 +230,14 @@ describe("resolveConfig", () => {
   test("llm settings default to Haiku with a $2 daily cap", () => {
     const { llm } = resolveConfig({});
     expect(llm.dailyCapUsd).toBe(2);
-    expect(llm.tasks.workstreamSummary).toEqual({ provider: "anthropic", model: "claude-haiku-4-5" });
-    expect(llm.prices["claude-haiku-4-5"]).toEqual({ input: 1, output: 5, cacheRead: 0.1, cacheWrite: 1.25 });
+    expect(llm.tasks.workstreamSummary).toEqual({ provider: "anthropic", model: "claude-haiku-5-5" });
+    expect(llm.tasks.digest).toEqual({ provider: "anthropic", model: "claude-haiku-5-5" });
+    expect(llm.prices["claude-haiku-5-5"]).toEqual({
+      input: 0.1,
+      output: 0.5,
+      cacheRead: 0.01,
+      cacheWrite: 0.125,
+    });
   });
 
   test("llm prices merge with the defaults, and a model without a price is rejected", () => {
@@ -243,7 +256,7 @@ describe("resolveConfig", () => {
       baseUrl: "http://localhost:9000",
     });
     expect(llm.prices["my-model"]).toEqual(price);
-    expect(llm.prices["claude-haiku-4-5"]).toBeDefined();
+    expect(llm.prices["claude-haiku-5-5"]).toBeDefined();
     expect(() => resolveConfig({ llm: { tasks: { workstreamSummary: { model: "unpriced" } } } }))
       .toThrow(ConfigError);
   });

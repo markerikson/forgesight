@@ -95,6 +95,22 @@ export const defaultConfig = {
         groups: [],
       },
     },
+    "replayio/backend": {
+      areas: [
+        {
+          id: "react",
+          label: "React analysis",
+          strong: ["\\bReact\\b", "\\b[Ff]iber", "InspectElement"],
+          describe: "reading React internals from recordings and the agent tools built on it",
+        },
+        {
+          id: "perf",
+          label: "Processing performance",
+          weak: ["perf", "faster", "cache", "checkpoint", "mutex", "\\block", "memory", "processor"],
+          describe: "how fast and cheaply recordings are processed and replayed",
+        },
+      ],
+    },
   },
   bots,
   contentRules,
@@ -115,10 +131,15 @@ export const defaultConfig = {
   server: { port: 4630, allowedHosts: ["localhost", "127.0.0.1"] },
   llm: {
     dailyCapUsd: 2,
-    tasks: { workstreamSummary: { provider: "anthropic", model: "claude-haiku-4-5" } },
+    tasks: {
+      workstreamSummary: { provider: "anthropic", model: "claude-haiku-5-5" },
+      digest: { provider: "anthropic", model: "claude-haiku-5-5" },
+    },
     prices: {
+      // Prompts up to 100k tokens; digest inputs are capped well below that.
+      "claude-haiku-5-5": { input: 0.1, output: 0.5, cacheRead: 0.01, cacheWrite: 0.125 },
+      // Kept so stored calls made with it still have a price.
       "claude-haiku-4-5": { input: 1, output: 5, cacheRead: 0.1, cacheWrite: 1.25 },
-      "claude-sonnet-4-5": { input: 3, output: 15, cacheRead: 0.3, cacheWrite: 3.75 },
     },
   },
 } satisfies UserConfig;

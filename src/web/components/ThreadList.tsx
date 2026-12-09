@@ -31,6 +31,7 @@ import { repoShortName } from "../format.ts";
 import { useHiddenSince } from "../hooks/useHiddenSince.ts";
 import { useNow } from "../hooks/useNow.ts";
 import { GroupFooter, GroupRow } from "./GroupRow.tsx";
+import { HiddenDigest } from "./HiddenDigest.tsx";
 import { anchorBelow } from "./SnoozeMenu.tsx";
 import { rowDomId, ThreadRow } from "./ThreadRow.tsx";
 import styles from "./ThreadList.module.css";
@@ -122,7 +123,11 @@ export function ThreadList() {
           </button>
         )}
       </header>
-      {activityLine !== null && <p className={styles.activity}>{activityLine}</p>}
+      {activityLine !== null && view.repo && hiddenSince !== null ? (
+        <HiddenDigest repo={view.repo} since={hiddenSince} activity={activityLine} />
+      ) : (
+        activityLine !== null && <p className={styles.activity}>{activityLine}</p>
+      )}
       {empty !== null ? (
         <p className={styles.empty}>{empty}</p>
       ) : (

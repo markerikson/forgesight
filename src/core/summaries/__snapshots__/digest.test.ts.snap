@@ -1,0 +1,18 @@
+// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
+
+exports[`buildDigestRequest lists PRs by state with counts from code 1`] = `
+"Repo: o/r
+Window: since 2026-12-07T00:00Z
+Scope: PRs in the Hidden section (activity that did not need the reader)
+3 PRs had activity: 1 merged, 1 open, 1 closed.
+
+# MERGED in the window (1)
+- #10 alice: Merge one
+  Did a thing
+
+# STILL OPEN (1)
+- #11 alice: Open one [draft]
+
+# CLOSED without merging (1)
+- #12 bob: Closed one"
+`;

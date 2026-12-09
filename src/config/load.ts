@@ -3,6 +3,7 @@ import type {
   BranchRule,
   Config,
   ContentRule,
+  DigestArea,
   LlmTaskConfig,
   ModelPrice,
   RepoConfig,
@@ -108,7 +109,25 @@ function resolveRepo(entry: UserRepoConfig, base: Partial<RepoConfig>, key: stri
       entry.subscribedIssueComments ?? base.subscribedIssueComments,
       `repos["${key}"].subscribedIssueComments`,
     ),
+    digests: entry.digests ?? base.digests ?? null,
+    areas: entry.areas ? resolveAreas(entry.areas, key) : (base.areas ?? []),
   };
+}
+
+/** Area keywords are case-insensitive. A repo's `areas` list replaces the inherited one. */
+function resolveAreas(areas: NonNullable<UserRepoConfig["areas"]>, key: string): DigestArea[] {
+  return areas.map((a, i) => {
+    const at = `repos["${key}"].areas[${i}]`;
+    if (!a.strong?.length && !a.weak?.length) throw new ConfigError(`${at} needs strong or weak keywords`);
+    return {
+      id: a.id,
+      label: a.label,
+      // Strong keywords are names ("React"), so case matters; weak ones are ordinary words.
+      strong: (a.strong ?? []).map((s, j) => compile(s, `${at}.strong[${j}]`)),
+      weak: (a.weak ?? []).map((s, j) => compile(s, `${at}.weak[${j}]`, "i")),
+      describe: a.describe,
+    };
+  });
 }
 
 function resolveRepos(
@@ -276,6 +295,12 @@ function resolveLlm(user: UserLlm | undefined, defaults: UserLlm): Config["llm"]
         defaults.tasks?.workstreamSummary,
         prices,
         "llm.tasks.workstreamSummary",
+      ),
+      digest: resolveLlmTask(
+        user?.tasks?.digest,
+        defaults.tasks?.digest,
+        prices,
+        "llm.tasks.digest",
       ),
     },
     prices,

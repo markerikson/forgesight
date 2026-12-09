@@ -128,6 +128,19 @@ describe("EventHub", () => {
     ]);
   });
 
+  test("sends changed digest scopes", () => {
+    const { db, hub } = setup();
+    const c = collector();
+    hub.subscribe(c.client, null);
+    c.take();
+
+    const last = appendChange(db, "digest", "o/r:hidden", T);
+    hub.tick();
+    expect(c.take()).toEqual([
+      { event: "changed", id: String(last), data: { seq: last, keys: [], digests: ["o/r:hidden"] } },
+    ]);
+  });
+
   test("replays view changes after Last-Event-ID", () => {
     const { db, ctx } = setup();
     const seen = appendChange(db, "view", "o/r#1", T);

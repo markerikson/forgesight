@@ -31,6 +31,27 @@ export interface RepoConfig {
    * `updates` for repos I maintain, `hidden` elsewhere.
    */
   subscribedIssueComments: "updates" | "hidden";
+  /** Activity digests for this repo. `null` follows the view: on for `overview`, off for `triage`. */
+  digests: boolean | null;
+  /** Topics I care about, flagged in digests. */
+  areas: DigestArea[];
+}
+
+/**
+ * A topic flagged in digests. A strong keyword match always lists the PR under "In your areas"; a
+ * weak match only when the model confirms it.
+ */
+export interface DigestArea {
+  id: string;
+  label: string;
+  strong: RegExp[];
+  weak: RegExp[];
+  /** One phrase for the model, saying what the area covers. */
+  describe: string;
+}
+
+export function digestsEnabled(repo: RepoConfig): boolean {
+  return repo.digests ?? repo.view === "overview";
 }
 
 export interface RuleMatch {
@@ -92,7 +113,7 @@ export interface Config {
   llm: {
     /** Spend stops for the rest of the UTC day once LLM calls total this much. */
     dailyCapUsd: number;
-    tasks: { workstreamSummary: LlmTaskConfig };
+    tasks: { workstreamSummary: LlmTaskConfig; digest: LlmTaskConfig };
     /** Keyed by model id. Every task model has an entry. */
     prices: Record<string, ModelPrice>;
   };
