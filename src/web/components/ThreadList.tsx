@@ -124,7 +124,7 @@ export function ThreadList() {
         )}
       </header>
       {activityLine !== null && view.repo && hiddenSince !== null ? (
-        <HiddenDigest repo={view.repo} since={hiddenSince} activity={activityLine} />
+        <HiddenDigest key={view.repo} repo={view.repo} since={hiddenSince} activity={activityLine} />
       ) : (
         activityLine !== null && <p className={styles.activity}>{activityLine}</p>
       )}

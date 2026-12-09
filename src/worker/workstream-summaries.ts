@@ -17,7 +17,7 @@ import { getMeta } from "../store/meta.ts";
 import { getPrTexts, type PrText, putPrTexts } from "../store/pr-texts.ts";
 import { getSubject } from "../store/subjects.ts";
 import { listWorkstreams, toWorkstream } from "../store/workstreams.ts";
-import { createLlmJobRunner, type StoredRequest } from "./llm-jobs.ts";
+import { createLlmJobRunner, type LlmClients, type StoredRequest } from "./llm-jobs.ts";
 import type { Job, JobContext } from "./scheduler.ts";
 
 export { LLM_CONCURRENCY, LLM_MAX_ATTEMPTS } from "./llm-jobs.ts";
@@ -25,6 +25,8 @@ export { LLM_CONCURRENCY, LLM_MAX_ATTEMPTS } from "./llm-jobs.ts";
 export interface WorkstreamSummariesDeps {
   /** `null` when no API key is set: texts still sync, nothing is sent to a model. */
   llm: LlmClient | null;
+  /** Client for digest jobs, from `llm.tasks.digest`. Without one, digests stay queued. */
+  digestLlm?: LlmClient | null;
   /** Workstreams to summarize. Defaults to every stored workstream that is not archived. */
   workstreams?: (db: Database) => Workstream[];
 }
@@ -200,6 +202,11 @@ export function createWorkstreamSummaryJobs(deps: WorkstreamSummariesDeps): Work
   const runQueued = createLlmJobRunner();
 
   const llm = deps.llm;
+  const clients: LlmClients = {
+    ...(llm ? { workstream: llm } : {}),
+    ...(deps.digestLlm ? { digest: deps.digestLlm } : {}),
+  };
+  const anyClient = Object.keys(clients).length > 0;
   return {
     texts: {
       name: "workstreamTexts",
@@ -209,15 +216,15 @@ export function createWorkstreamSummaryJobs(deps: WorkstreamSummariesDeps): Work
         return (await syncTexts(ctx, workstreams)) ? "worked" : "idle";
       },
     },
-    summaries: llm && {
+    summaries: anyClient ? {
       name: "workstreamSummaries",
       ownTurn: true,
       async run(ctx) {
-        const workstreams = loadShown(ctx.db);
+        const workstreams = llm ? loadShown(ctx.db) : [];
         if (workstreams.length > 0) queueSummaries(ctx, workstreams);
         // Digests are queued by the web app, so the queue runs even with no workstreams.
-        return (await runQueued(ctx, llm)) ? "worked" : "idle";
+        return (await runQueued(ctx, clients)) ? "worked" : "idle";
       },
-    },
+    } : null,
   };
 }

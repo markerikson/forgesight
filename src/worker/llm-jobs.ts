@@ -10,6 +10,7 @@ import {
   completeLlmJob,
   failLlmJob,
   llmSpendSince,
+  type LlmJobKind,
   type LlmJobRecord,
   recordLlmCall,
   requeueStaleLlmJobs,
@@ -46,12 +47,15 @@ function parseOutput(job: LlmJobRecord, req: StoredRequest, raw: unknown): Parse
   return { name: summary.name, text: summary.summary, status: summary.status ?? null, output: summary };
 }
 
+/** One client per job kind, built from that kind's task config. A missing kind stays queued. */
+export type LlmClients = Partial<Record<LlmJobKind, LlmClient>>;
+
 /**
  * Runs queued LLM jobs of every kind (workstream summaries and digests) up to two at a time
  * while today's spend is under `llm.dailyCapUsd`. Over the cap, jobs stay queued for the next
  * UTC day. Each saved result announces a change of its kind so open pages refetch.
  */
-export function createLlmJobRunner(): (ctx: JobContext, llm: LlmClient) => Promise<boolean> {
+export function createLlmJobRunner(): (ctx: JobContext, clients: LlmClients) => Promise<boolean> {
   let capLoggedFor: string | null = null;
 
   async function runOne(ctx: JobContext, llm: LlmClient, job: LlmJobRecord): Promise<void> {
@@ -130,7 +134,7 @@ export function createLlmJobRunner(): (ctx: JobContext, llm: LlmClient) => Promi
     ctx.log.warn(`llm jobs: ${job.kind} ${job.subjectKey} failed (${error}); ${what}`);
   }
 
-  return async function runQueued(ctx: JobContext, llm: LlmClient): Promise<boolean> {
+  return async function runQueued(ctx: JobContext, clients: LlmClients): Promise<boolean> {
     const { db, config, clock, log } = ctx;
     const now = clock();
     requeueStaleLlmJobs(db, new Date(now.getTime() - STALE_RUNNING_MS).toISOString());
@@ -143,9 +147,15 @@ export function createLlmJobRunner(): (ctx: JobContext, llm: LlmClient) => Promi
       }
       return false;
     }
-    const jobs = claimLlmJobs(db, now.toISOString(), LLM_CONCURRENCY);
+    const kinds = (Object.keys(clients) as LlmJobKind[]).filter((k) => clients[k]);
+    const jobs = claimLlmJobs(db, now.toISOString(), LLM_CONCURRENCY, kinds);
     if (jobs.length === 0) return false;
-    await Promise.all(jobs.map((job) => runOne(ctx, llm, job)));
+    await Promise.all(
+      jobs.map((job) => {
+        const llm = clients[job.kind];
+        return llm ? runOne(ctx, llm, job) : Promise.resolve();
+      }),
+    );
     return true;
   };
 }

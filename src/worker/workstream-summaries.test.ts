@@ -10,7 +10,7 @@ import type { OpenPull, OpenPullsListing } from "../github/queries/open-pulls.ts
 import type { GqlErrorEntry } from "../github/types.ts";
 import { FakeLlmClient } from "../llm/fake.ts";
 import { LlmError } from "../llm/types.ts";
-import { latestWorkstreamSummaries, llmSpendSince } from "../store/llm.ts";
+import { enqueueLlmJob, latestWorkstreamSummaries, llmSpendSince } from "../store/llm.ts";
 import { setMeta } from "../store/meta.ts";
 import { getPrTexts } from "../store/pr-texts.ts";
 import { memoryDb } from "../store/test-db.ts";
@@ -147,6 +147,27 @@ describe("workstream summaries job", () => {
     expect(llm.requests).toHaveLength(1);
 
     expect(createWorkstreamSummaryJobs({ llm: null }).summaries).toBeNull();
+  });
+
+  test("digest jobs go to the digest client and wait while there is none", async () => {
+    const { db, ctx } = setup();
+    const request = { promptVersion: 1, system: "s", user: "u", schemaName: "repo_digest", inputHash: "h", model: "m" };
+    enqueueLlmJob(
+      db,
+      { kind: "digest", subjectKey: `${REPO}:hidden`, inputHash: "h", requestJson: JSON.stringify(request) },
+      ctx.clock().toISOString(),
+    );
+    const llm = new FakeLlmClient();
+    const workstreamOnly = createWorkstreamSummaryJobs({ llm, workstreams: () => [] });
+    expect(await workstreamOnly.summaries?.run(ctx)).toBe("idle");
+    expect(llm.requests).toHaveLength(0);
+
+    const digestLlm = new FakeLlmClient();
+    const both = createWorkstreamSummaryJobs({ llm, digestLlm, workstreams: () => [] });
+    expect(await both.summaries?.run(ctx)).toBe("worked");
+    expect(llm.requests).toHaveLength(0);
+    expect(digestLlm.requests).toHaveLength(1);
+    expect(createWorkstreamSummaryJobs({ llm: null, digestLlm }).summaries).not.toBeNull();
   });
 
   test("fetches member texts, summarizes once, then stays idle", async () => {

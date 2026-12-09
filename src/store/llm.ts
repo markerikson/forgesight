@@ -88,16 +88,24 @@ export function enqueueLlmJob(db: Database, job: EnqueueLlmJob, now: string): nu
 
 /**
  * Marks up to `limit` due queued jobs as running and returns them. Digests go first because
- * someone is waiting on the page for them; otherwise oldest first.
+ * someone is waiting on the page for them; otherwise oldest first. `kinds` limits the claim to
+ * the kinds the caller can run.
  */
-export function claimLlmJobs(db: Database, now: string, limit: number): LlmJobRecord[] {
+export function claimLlmJobs(
+  db: Database,
+  now: string,
+  limit: number,
+  kinds: readonly LlmJobKind[] = ["workstream", "digest"],
+): LlmJobRecord[] {
+  if (kinds.length === 0) return [];
   return db.transaction(() => {
     const rows = db
-      .query<LlmJobRow, [string, number]>(
+      .query<LlmJobRow, (string | number)[]>(
         `SELECT * FROM llm_jobs WHERE status = 'queued' AND run_after <= ?
+         AND kind IN (${kinds.map(() => "?").join(", ")})
          ORDER BY kind = 'digest' DESC, id LIMIT ?`,
       )
-      .all(now, limit);
+      .all(now, ...kinds, limit);
     const claim = db.query(
       `UPDATE llm_jobs SET status = 'running', attempts = attempts + 1, started_at = ? WHERE id = ?`,
     );
