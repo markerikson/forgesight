@@ -5,6 +5,8 @@ import { snoozeChoices } from "../ops.ts";
 import { applyState, applyWorkstream } from "./state-api.ts";
 import {
   moveSelection,
+  matchesActivity,
+  selectActivityFilter,
   selectGoneKeys,
   selectInbox,
   snoozeMenuClosed,
@@ -100,19 +102,30 @@ export function doneKeys(
 
 /**
  * Subject keys a group's "Done all" acts on: every member with a notification, listed or not, so
- * the whole workstream leaves GitHub's inbox. Members with no notification and keys in `gone` are
- * skipped.
+ * the whole workstream leaves GitHub's inbox. With an Updates event-kind filter active, only the
+ * matching listed members, since the filter narrows what done may touch. Members with no
+ * notification and keys in `gone` (dimmed rows that already left the live list) are skipped too.
  */
-export function groupDoneKeys(group: InboxGroup, gone: ReadonlySet<string> = new Set()): SubjectKey[] {
+export function groupDoneKeys(
+  group: InboxGroup,
+  gone: ReadonlySet<string> = new Set(),
+  filtering = false,
+): SubjectKey[] {
+  if (filtering) return group.members.map((row) => row.key).filter((key) => !gone.has(key));
   const keys = new Set<SubjectKey>(group.members.map((row) => row.key));
   for (const member of group.unlisted) if (member.why !== "noThread") keys.add(member.key);
   return [...keys].filter((key) => !gone.has(key));
 }
 
-/** Marks every member with a notification done, one per-subject done op for the batch. */
+/** Marks a workstream's members done, one per-subject done op for the batch. An Updates
+ * event-kind filter narrows it to the matching members; with no filter the whole group leaves. */
 export function doneAllWorkstream(group: InboxGroup): ViewThunk {
   return (dispatch, getState) => {
-    const keys = groupDoneKeys(group, selectGoneKeys(getState()));
+    const state = getState();
+    const filter = selectActivityFilter(state);
+    const trimmed =
+      filter.length > 0 ? { ...group, members: group.members.filter((row) => matchesActivity(row, filter)) } : group;
+    const keys = groupDoneKeys(trimmed, selectGoneKeys(state), filter.length > 0);
     if (keys.length === 0 || !confirmDoneAll(keys.length)) return;
     dispatch(markDone(keys));
   };

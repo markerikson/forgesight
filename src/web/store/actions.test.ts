@@ -54,4 +54,8 @@ describe("groupDoneKeys", () => {
       "acme/app#5",
     ]);
   });
+
+  test("with an activity filter, takes only the listed members and no unlisted ones", () => {
+    expect(groupDoneKeys(group("ws", [b, c], { unlisted: members }), new Set(), true)).toEqual([b.key, c.key]);
+  });
 });

@@ -1,5 +1,5 @@
 import { createSelector, createSlice, type PayloadAction, type ThunkAction, type UnknownAction } from "@reduxjs/toolkit";
-import type { InboxPayload, InboxRow, Section } from "../../core/index.ts";
+import type { ActivityKind, InboxPayload, InboxRow, Section } from "../../core/index.ts";
 import { api, POLL_MS } from "./api.ts";
 import {
   compareRows,
@@ -52,6 +52,11 @@ export interface ViewState {
   snoozeMenu: SnoozeMenuState | null;
   /** Live-update stream state; queries poll while it is not open. */
   connection: Connection;
+  /**
+   * Updates event-kind filter, empty for everything. Set only while Updates is open; switching
+   * sections clears it.
+   */
+  activityFilter: ActivityKind[];
 }
 
 export interface UndoEntry {
@@ -109,6 +114,7 @@ export const initialViewState: ViewState = {
   toastSeq: 0,
   snoozeMenu: null,
   connection: "closed",
+  activityFilter: [],
 };
 
 export interface UrlState {
@@ -123,9 +129,10 @@ export const viewSlice = createSlice({
   reducers: {
     /** Switching sections (or reselecting the current one) also clears the repo filter. */
     sectionSelected(state, action: PayloadAction<Section>) {
-      if (state.section === action.payload && state.repo === null) return;
+      if (state.section === action.payload && state.repo === null && state.activityFilter.length === 0) return;
       state.section = action.payload;
       state.repo = null;
+      state.activityFilter = [];
       state.selectedKey = null;
       state.selectedIndex = 0;
       state.roundIndex = 0;
@@ -202,6 +209,12 @@ export const viewSlice = createSlice({
     connectionChanged(state, action: PayloadAction<Connection>) {
       state.connection = action.payload;
     },
+    /** Adds a kind to the Updates event-kind filter, or drops one already there. */
+    activityKindToggled(state, action: PayloadAction<ActivityKind>) {
+      state.activityFilter = state.activityFilter.includes(action.payload)
+        ? state.activityFilter.filter((kind) => kind !== action.payload)
+        : [...state.activityFilter, action.payload];
+    },
     rowSelected(state, action: PayloadAction<{ key: string; index: number }>) {
       if (state.selectedKey !== action.payload.key) state.roundIndex = 0;
       state.selectedKey = action.payload.key;
@@ -261,6 +274,7 @@ export const viewSlice = createSlice({
       if (section !== state.section || repo !== state.repo) {
         state.section = section;
         state.repo = repo;
+        state.activityFilter = [];
         state.selectedIndex = 0;
         state.lingering = [];
         state.lingeringGroups = [];
@@ -298,6 +312,7 @@ export const {
   snoozeMenuMoved,
   snoozeMenuClosed,
   connectionChanged,
+  activityKindToggled,
 } = viewSlice.actions;
 
 /** Collapsed groups have no id of their own; the first item's timeline id is stable across refetches. */
@@ -317,6 +332,45 @@ export function foldId(subjectKey: string, firstEntryId: string): string {
 
 export function filterRows<E extends InboxEntry>(rows: readonly E[], section: Section, repo: string | null): E[] {
   return rows.filter((row) => row.section === section && (repo === null || row.repo === repo));
+}
+
+/** True when a row's new activity matches the Updates event-kind filter; an empty filter matches all. */
+export function matchesActivity(row: InboxRow, filter: readonly ActivityKind[]): boolean {
+  if (filter.length === 0) return true;
+  // Rows derived before the filter existed carry no kinds; "other" keeps them from vanishing.
+  const kinds = row.activityKinds ?? ["other"];
+  return filter.some((kind) => kinds.includes(kind));
+}
+
+/**
+ * Keeps the entries whose rows match the Updates event-kind filter, trimming each group to its
+ * matching members and dropping groups with none. An empty filter returns the list unchanged.
+ */
+export function filterByActivity(entries: readonly InboxEntry[], filter: readonly ActivityKind[]): InboxEntry[] {
+  if (filter.length === 0) return entries as InboxEntry[];
+  const out: InboxEntry[] = [];
+  for (const entry of entries) {
+    if (isGroup(entry)) {
+      const members = entry.members.filter((member) => matchesActivity(member, filter));
+      if (members.length > 0) out.push(members.length === entry.members.length ? entry : { ...entry, members });
+    } else if (matchesActivity(entry, filter)) {
+      out.push(entry);
+    }
+  }
+  return out;
+}
+
+const ACTIVITY_KINDS: readonly ActivityKind[] = ["merged", "closed", "ci", "comments", "pushes", "other"];
+
+/** How many rows (loose or inside groups) carry each kind of new activity. */
+export function activityCounts(entries: readonly InboxEntry[]): Record<ActivityKind, number> {
+  const counts = Object.fromEntries(ACTIVITY_KINDS.map((kind) => [kind, 0])) as Record<ActivityKind, number>;
+  for (const entry of entries) {
+    for (const row of isGroup(entry) ? entry.members : [entry]) {
+      for (const kind of row.activityKinds ?? ["other"]) counts[kind] += 1;
+    }
+  }
+  return counts;
 }
 
 /**
@@ -466,12 +520,16 @@ function withLingeringGroups(
 
 const selectLiveRows = (state: ViewRootState) => selectInbox(state)?.rows ?? emptyRows;
 const selectLingering = (state: ViewRootState) => state.view.lingering;
+export const selectActivityFilter = (state: ViewRootState) => state.view.activityFilter;
 
-/** Top-level entries: rows and workstream groups, without expanded members. */
-export const selectTopEntries = createSelector(
+/** Top-level entries of the section, without the Updates event-kind filter applied. */
+export const selectAllTopEntries = createSelector(
   [selectLiveRows, selectLingering, selectSection, selectRepo, (state: ViewRootState) => state.view.lingeringGroups],
   withLingering,
 );
+
+/** Top-level entries: rows and workstream groups, without expanded members, minus filtered kinds. */
+export const selectTopEntries = createSelector([selectAllTopEntries, selectActivityFilter], filterByActivity);
 
 /** The navigable list, with the members of expanded workstreams after their group. */
 export const selectVisibleRows = createSelector(

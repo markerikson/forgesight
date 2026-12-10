@@ -50,6 +50,74 @@
   border-color: var(--accent);
 }
 
+/* Updates event-kind filter: sticky under the header, one toggle chip per kind. */
+.filterBar {
+  position: sticky;
+  top: 28px;
+  z-index: 2;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-sidebar);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.filterBar::-webkit-scrollbar {
+  display: none;
+}
+
+.chip,
+.chipActive {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 7px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: none;
+  color: var(--fg-mute);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.chip:hover {
+  border-color: var(--accent);
+  color: var(--fg);
+}
+
+.chipActive {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--bg-sidebar);
+}
+
+.chipCount {
+  opacity: 0.7;
+}
+
+.clearFilter {
+  flex: none;
+  margin-left: auto;
+  padding: 1px 4px;
+  border: none;
+  background: none;
+  color: var(--fg-mute);
+  font: inherit;
+  font-size: 11px;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.clearFilter:hover {
+  color: var(--fg);
+}
+
 .rows {
   list-style: none;
   margin: 0;

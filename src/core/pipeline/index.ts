@@ -17,19 +17,19 @@ import { quietActivity } from "./hidden.ts";
 import { normalize } from "./normalize.ts";
 import { applyOverrides, findingsInScope, openedLine, type Rank, rank } from "./rank.ts";
 import { buildRounds } from "./rounds.ts";
-import { buildHeader, buildLinks, subjectBody } from "./row.ts";
+import { activityKinds, buildHeader, buildLinks, subjectBody } from "./row.ts";
 import { isAfter } from "./time.ts";
 import type { Finding, RankReason, Round, Section, SubjectView, ViewEvent } from "./types.ts";
 
 export { isRestack, restackText } from "./classify.ts";
 export { hiddenReason } from "./hidden.ts";
 export { describe } from "./rank.ts";
-export { subjectBody, toInboxRow, toViewRecord } from "./row.ts";
+export { activityKinds, eventActivityKind, subjectBody, toInboxRow, toViewRecord } from "./row.ts";
 export { closeText, typenameLabel } from "./text.ts";
 export { linkName } from "../links.ts";
 
 /** Bump when derive output changes so every stored view is recomputed. */
-export const PIPELINE_VERSION = 6;
+export const PIPELINE_VERSION = 7;
 
 export interface DeriveInput {
   subject: SubjectRecord;
@@ -180,6 +180,9 @@ export function deriveSubjectView(input: DeriveInput): SubjectView {
       }
     : rankFromThreads(input);
   const r = applyOverrides(ranked, state, now, events, me);
+  // A row's new activity can come through its notification threads alone: check suites and
+  // workflow runs are no timeline items, so their reason is the only trace of a CI run.
+  const freshThreadReasons = threads.filter((t) => isFreshUnread(t, state)).map((t) => t.reason);
 
   return {
     key: subject.subjectKey,
@@ -194,6 +197,7 @@ export function deriveSubjectView(input: DeriveInput): SubjectView {
     score: r.score,
     newMeaningfulCount: r.newMeaningfulCount,
     summaryLine: r.summaryLine,
+    activityKinds: activityKinds(shown.rounds, subject.state, freshThreadReasons),
     hiddenStats: r.hiddenStats,
     sortAt: r.sortAt,
     snoozeUntil: state.snoozeUntil,

@@ -20,7 +20,7 @@ import {
   setWorkstreamPriority,
 } from "../store/actions.ts";
 import { useAppDispatch, useAppSelector } from "../store/hooks.ts";
-import { MEMBER_CAP, selectGoneKeys, toggleWorkstream } from "../store/view.ts";
+import { MEMBER_CAP, selectActivityFilter, selectGoneKeys, toggleWorkstream } from "../store/view.ts";
 import { relativeTime, repoShortName, stateCountsText } from "../format.ts";
 import { Avatar } from "./Avatar.tsx";
 import { sumFindingIcons } from "../../core/findings/index.ts";
@@ -49,9 +49,11 @@ export const GroupRow = memo(function GroupRow({ group, index, selected, expande
   const [summaryOpen, setSummaryOpen] = useState(false);
   const [mergeAnchor, setMergeAnchor] = useState<{ top: number; left: number } | null>(null);
   const key = groupKey(group.id);
-  const count = group.members.length + group.moreCount;
   const gone = useAppSelector(selectGoneKeys);
-  const doneCount = groupDoneKeys(group, gone).length;
+  // An active Updates filter trims the group to its matching members, so done covers only them.
+  const filtering = useAppSelector(selectActivityFilter).length > 0;
+  const doneCount = groupDoneKeys(group, gone, filtering).length;
+  const count = group.members.length + (filtering ? 0 : group.moreCount);
   const summaryFirst = group.summary ? firstLine(group.summary.text) : "";
   const summaryMore = group.summary !== null && group.summary.text.trim() !== summaryFirst;
   const authors = groupAuthors(group);
@@ -115,7 +117,16 @@ export const GroupRow = memo(function GroupRow({ group, index, selected, expande
         ) : (
           <span className={rowStyles.title}>{group.name}</span>
         )}
-        <span className={styles.count} title={stored ? `${count} pull requests and issues` : `${count} new issues`}>
+        <span
+          className={styles.count}
+          title={
+            filtering
+              ? `${count} matching updates`
+              : stored
+                ? `${count} pull requests and issues`
+                : `${count} new issues`
+          }
+        >
           {count}
         </span>
         {isNewWorkstream(group) && <span className={styles.newBadge}>new workstream</span>}
@@ -160,7 +171,9 @@ export const GroupRow = memo(function GroupRow({ group, index, selected, expande
               <button
                 type="button"
                 className={rowStyles.done}
-                title="Mark every member with a notification done (e)"
+                title={
+                  filtering ? "Mark the matching members done (e)" : "Mark every member with a notification done (e)"
+                }
                 onClick={(e) => act(e, () => dispatch(doneAllWorkstream(group)))}
               >
                 Done all ({doneCount})

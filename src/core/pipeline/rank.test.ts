@@ -151,6 +151,18 @@ describe("rank", () => {
     expect(derive({ enriched: false, reason: "ci_activity" }).summaryLine).toBe("ci activity");
   });
 
+  test("a fresh ci_activity thread counts as ci activity even with no timeline event", () => {
+    expect(derive({ enriched: false, reason: "ci_activity" }).activityKinds).toEqual(["ci"]);
+    // A workflow-run failure leaves no timeline item, so the thread reason is the only signal.
+    const view = derive({ reason: "ci_activity", itemState: { keepUnread: true } });
+    expect(view.section).toBe("updates");
+    expect(view.activityKinds).toEqual(["ci"]);
+  });
+
+  test("a thread reason does not claim activity the row does not have", () => {
+    expect(derive({ enriched: false, reason: "subscribed" }).activityKinds).toEqual(["other"]);
+  });
+
   test("subjects the worker never fetches do not claim to be loading", () => {
     expect(derive({ enriched: false, kind: "other" }).summaryLine).toBe("no details loaded");
     expect(derive({ enriched: false, kind: "issue", enrichIssues: false }).summaryLine).toBe("bob opened this issue");

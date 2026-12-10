@@ -1,8 +1,9 @@
 import { findingIcons } from "../findings/status.ts";
 import { CLOSING_RELATIONS } from "../links.ts";
-import type { SubjectRecord, SubjectViewRecord, ThreadRecord } from "../types.ts";
-import { isMe } from "./classify.ts";
+import type { SubjectRecord, SubjectState, SubjectViewRecord, ThreadRecord } from "../types.ts";
+import { isHumanText, isMe } from "./classify.ts";
 import type {
+  ActivityKind,
   CiState,
   DiscussionInfo,
   InboxRow,
@@ -159,6 +160,47 @@ export function buildLinks(events: ViewEvent[]): ViewLink[] {
   return links;
 }
 
+/** Maps one new event to the coarse kind the Updates filter narrows by. */
+export function eventActivityKind(e: ViewEvent): ActivityKind {
+  if (e.kind === "merged") return "merged";
+  if (e.kind === "closed" || e.kind === "closedByPr") return "closed";
+  // Bot output, CI and otherwise: review bots, CI runs, previews, dependency and status bots.
+  if (e.botKind !== undefined || e.actor?.isBot) return "ci";
+  if (e.kind === "commit" || e.kind === "forcePush" || e.kind === "baseForcePush" || e.kind === "baseChanged") {
+    return "pushes";
+  }
+  if (isHumanText(e)) return "comments";
+  return "other";
+}
+
+/**
+ * Kinds of a subject's new activity, in no particular order, for the Updates filter. A row can
+ * carry several: a PR with a new review-bot comment and a new human review matches both. Only
+ * events the view marks new count, so a merged PR with a fresh comment does not read as merged.
+ * With no new timeline events, the row's update came through its notification threads: check
+ * suites and workflow runs are not timeline items, so a fresh `ci_activity` thread is the only
+ * trace of a CI run, and otherwise the subject's state is the only signal. Anything else stays
+ * reachable under "other".
+ */
+export function activityKinds(
+  rounds: SubjectView["rounds"],
+  state: SubjectState | null,
+  freshThreadReasons: readonly string[],
+): ActivityKind[] {
+  const kinds = new Set<ActivityKind>();
+  for (const round of rounds) {
+    for (const entry of round.entries) {
+      const events = entry.type === "event" ? [entry.event] : entry.group.items;
+      for (const e of events) if (e.isNew) kinds.add(eventActivityKind(e));
+    }
+  }
+  if (kinds.size > 0) return [...kinds];
+  if (freshThreadReasons.includes("ci_activity")) return ["ci"];
+  if (state === "MERGED") return ["merged"];
+  if (state === "CLOSED") return ["closed"];
+  return ["other"];
+}
+
 export function toInboxRow(view: SubjectView): InboxRow {
   const h = view.header;
   const linked = (view.linked ?? []).filter(
@@ -189,6 +231,7 @@ export function toInboxRow(view: SubjectView): InboxRow {
     enrichError: h.enrichError,
     ...(view.quiet ? { quiet: view.quiet } : {}),
     findings: h.state === "OPEN" ? findingIcons(view.findings ?? []) : [],
+    ...(view.activityKinds ? { activityKinds: view.activityKinds } : {}),
     ...(linked.length > 0 ? { linked } : {}),
   };
 }

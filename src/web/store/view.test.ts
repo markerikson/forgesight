@@ -4,7 +4,10 @@ import { api } from "./api.ts";
 import { group, payload, row, storeWith } from "./__fixtures__/inbox.ts";
 import { takeHistoryPush } from "./history.ts";
 import {
+  activityCounts,
+  activityKindToggled,
   clickRow,
+  filterByActivity,
   restoreHistory,
   showSection,
   filterRows,
@@ -31,6 +34,7 @@ import {
   selectGoneKeys,
   selectRepoCounts,
   selectSelectedRow,
+  selectTopEntries,
   selectVisibleRows,
   snoozeMenuMoved,
   snoozeMenuOpened,
@@ -479,5 +483,87 @@ describe("workstream groups", () => {
     store.dispatch(rowRead(members[0]!));
     expect([...selectGoneKeys(store.getState())]).toEqual([]);
     expect(selectGroupOf(store.getState()).get("acme/app#10")?.id).toBe("s1");
+  });
+});
+
+describe("filterByActivity", () => {
+  const merged = row("acme/app#1", "updates", "acme/app", { activityKinds: ["merged"] });
+  const commented = row("acme/app#2", "updates", "acme/app", { activityKinds: ["comments"] });
+  const both = row("acme/app#3", "updates", "acme/app", { activityKinds: ["merged", "comments"] });
+  const stack = group("ws", [merged, commented]);
+
+  test("an empty filter keeps everything", () => {
+    expect(filterByActivity([merged, stack], [])).toEqual([merged, stack]);
+  });
+
+  test("keeps rows carrying any selected kind, including rows carrying several", () => {
+    expect(filterByActivity([merged, commented, both], ["merged"]).map(entryKey)).toEqual(["acme/app#1", "acme/app#3"]);
+    expect(filterByActivity([merged, commented, both], ["merged", "comments"]).map(entryKey)).toHaveLength(3);
+  });
+
+  test("trims a group to its matching members and drops one with none", () => {
+    const filtered = filterByActivity([stack], ["merged"]);
+    expect(filtered.map(entryKey)).toEqual(["workstream:ws"]);
+    const kept = filtered[0]!;
+    expect("members" in kept ? kept.members.map((m) => m.key) : []).toEqual(["acme/app#1"]);
+    expect(filterByActivity([stack], ["pushes"])).toEqual([]);
+  });
+
+  test("a row derived before the filter existed counts as other", () => {
+    const old = row("acme/app#4", "updates");
+    expect(filterByActivity([old], ["other"]).map(entryKey)).toEqual(["acme/app#4"]);
+    expect(filterByActivity([old], ["merged"])).toEqual([]);
+  });
+});
+
+describe("activity filter state", () => {
+  test("toggling adds and removes kinds", () => {
+    let state = viewSlice.reducer(undefined, activityKindToggled("merged"));
+    expect(state.activityFilter).toEqual(["merged"]);
+    state = viewSlice.reducer(state, activityKindToggled("closed"));
+    expect(state.activityFilter).toEqual(["merged", "closed"]);
+    state = viewSlice.reducer(state, activityKindToggled("merged"));
+    expect(state.activityFilter).toEqual(["closed"]);
+  });
+
+  test("switching sections clears the filter", () => {
+    let state = viewSlice.reducer(undefined, activityKindToggled("merged"));
+    state = viewSlice.reducer(state, sectionSelected("waiting"));
+    expect(state.activityFilter).toEqual([]);
+  });
+
+  test("selectTopEntries applies the filter to rows and group members", () => {
+    const merged = row("acme/app#1", "updates", "acme/app", { activityKinds: ["merged"] });
+    const commented = row("acme/app#2", "updates", "acme/app", { activityKinds: ["comments"] });
+    const stack = group("ws", [merged, commented]);
+    const store = storeWith([stack, commented]);
+    store.dispatch(sectionSelected("updates"));
+    store.dispatch(activityKindToggled("merged"));
+    const top = selectTopEntries(store.getState());
+    expect(top.map(entryKey)).toEqual(["workstream:ws"]);
+    expect("members" in top[0]! ? top[0].members.map((m) => m.key) : []).toEqual(["acme/app#1"]);
+  });
+
+  test("selectTopEntries keeps a whole group only when every member matches", () => {
+    const merged = row("acme/app#1", "updates", "acme/app", { activityKinds: ["merged"] });
+    const stack = group("ws", [merged, merged]);
+    const store = storeWith([stack]);
+    store.dispatch(sectionSelected("updates"));
+    store.dispatch(activityKindToggled("merged"));
+    const top = selectTopEntries(store.getState());
+    expect(top[0]).toBe(stack);
+  });
+
+  test("activityCounts counts loose rows and group members per kind", () => {
+    const merged = row("acme/app#1", "updates", "acme/app", { activityKinds: ["merged"] });
+    const both = row("acme/app#2", "updates", "acme/app", { activityKinds: ["merged", "comments"] });
+    expect(activityCounts([merged, group("ws", [both])])).toMatchObject({
+      merged: 2,
+      comments: 1,
+      ci: 0,
+      pushes: 0,
+      closed: 0,
+      other: 0,
+    });
   });
 });

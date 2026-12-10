@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { type InboxRow, entryKey } from "../../core/index.ts";
 import { api } from "./api.ts";
-import { row, storeWith } from "./__fixtures__/inbox.ts";
+import { group, row, storeWith } from "./__fixtures__/inbox.ts";
+import { doneAllWorkstream } from "./actions.ts";
 import { applyState, undoLatest } from "./state-api.ts";
-import { rowRead, rowSelected, selectSelectedRow, selectVisibleRows } from "./view.ts";
+import { activityKindToggled, rowRead, rowSelected, sectionSelected, selectSelectedRow, selectVisibleRows } from "./view.ts";
 
 type Reply = { status: number; body: unknown; delayMs?: number };
 
@@ -192,5 +193,33 @@ describe("undoLatest", () => {
     store.dispatch(undoLatest());
     expect(store.getState().view.toast?.message).toBe("Nothing to undo");
     expect(sent).toEqual([]);
+  });
+});
+
+describe("doneAllWorkstream", () => {
+  test("marks every member with a notification done", async () => {
+    const merged = row("acme/app#1", "updates", "acme/app", { activityKinds: ["merged"] });
+    const commented = row("acme/app#2", "updates", "acme/app", { activityKinds: ["comments"] });
+    const stack = group("ws", [merged, commented]);
+    const store = storeWith([stack]);
+    replies.push({ status: 200, body: { opId: 1, outboxIds: [1, 2], rows: {} } });
+
+    store.dispatch(doneAllWorkstream(stack));
+    await settle();
+    expect(sent).toEqual([{ url: "/api/state", body: { keys: [merged.key, commented.key], op: { kind: "done" } } }]);
+  });
+
+  test("with an activity filter, marks only the matching members done", async () => {
+    const merged = row("acme/app#1", "updates", "acme/app", { activityKinds: ["merged"] });
+    const commented = row("acme/app#2", "updates", "acme/app", { activityKinds: ["comments"] });
+    const stack = group("ws", [merged, commented]);
+    const store = storeWith([stack]);
+    store.dispatch(sectionSelected("updates"));
+    store.dispatch(activityKindToggled("merged"));
+    replies.push({ status: 200, body: { opId: 1, outboxIds: [1], rows: {} } });
+
+    store.dispatch(doneAllWorkstream(stack));
+    await settle();
+    expect(sent).toEqual([{ url: "/api/state", body: { keys: [merged.key], op: { kind: "done" } } }]);
   });
 });
