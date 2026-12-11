@@ -77,6 +77,9 @@ export function createTanstackClient(adapterFor: AdapterFor, now: () => number =
           promptCache: "none",
           // Errors come back as LlmError and the worker logs them once.
           debug: false,
+          // Haiku 5.5 thinks by default, and thinking tokens count against max_tokens.
+          // These are short structured answers, so thinking only costs time and tokens.
+          reasoning: "off",
           modelOptions: { max_tokens: req.maxTokens },
           middleware: [
             {

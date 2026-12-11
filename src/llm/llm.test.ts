@@ -107,6 +107,13 @@ describe("llmClientFor", () => {
     expect(seen[0]!.body).toMatchObject({ model: "gateway-model" });
   });
 
+  test("turns thinking off, so it cannot use up max_tokens", async () => {
+    const seen: Seen[] = [];
+    const client = llmClientFor(task, env, fakeFetch(400, JSON.stringify({ type: "error" }), seen));
+    await client!.complete({ ...request, model: "claude-haiku-5-5" }).catch(() => undefined);
+    expect(seen[0]!.body).toMatchObject({ model: "claude-haiku-5-5", thinking: { type: "disabled" } });
+  });
+
   test("calls the Anthropic API with the key, base URL and request", async () => {
     const seen: Seen[] = [];
     const answer = JSON.stringify({ name: "Auth rewrite", summary: "Rewrites auth." });

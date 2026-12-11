@@ -6,7 +6,7 @@ import { type DigestAreaNote, type DigestOutput, REPO_DIGEST_SCHEMA } from "./sc
 import type { MemberState, SummaryRequest } from "./workstream.ts";
 
 /** Bump when the prompt or output shape changes; it is part of the input hash. */
-export const DIGEST_PROMPT_VERSION = 1;
+export const DIGEST_PROMPT_VERSION = 2;
 
 /** Input characters allowed before excerpts are dropped and runs of similar PRs collapsed. */
 export const DIGEST_INPUT_BUDGET = 150_000;
@@ -188,7 +188,7 @@ Rules:
 - PRs are listed under MERGED, STILL OPEN or CLOSED headings. "landed" may only describe PRs from the MERGED list; "inProgress" only PRs from STILL OPEN. Closed PRs were abandoned or replaced; mention them only if the replacement matters.
 - keyPrs: up to 4 PR numbers per theme, copied from the input. Each PR goes in at most one theme's keyPrs. Do not list ranges or every PR.
 - Plain language. No hype, no adjectives like "significant" or "comprehensive".
-- "notable": at most 3 PRs a maintainer would plausibly want to look at: behavior changes to shared code, protocol or API changes, removed features, risky migrations. Leave it empty if nothing qualifies. Test-only changes never qualify: adding, skipping, moving or fixing test cases, recordings or fixtures.`;
+- "notable": at most 3 PRs a maintainer would plausibly want to look at: behavior changes to shared code, protocol or API changes, removed features, risky migrations. Pick a PR only for what its title or description says it does; do not guess at effects or risks the PR text does not mention. "why" says what the PR changes and what that affects, in one sentence. Leave it empty if nothing qualifies. Test-only changes never qualify: adding, skipping, moving or fixing test cases, recordings or fixtures.`;
 
 const PERSON_RULE = "- This digest covers one person's work. Write about the work; do not name them in every sentence.";
 
