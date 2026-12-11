@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect } from "react";
-import type { InboxRow } from "../../core/index.ts";
+import type { ActivityKind, InboxRow } from "../../core/index.ts";
 import {
   closedByAuthorLines,
   entryKey,
@@ -8,14 +8,24 @@ import {
   type InboxEntry,
   isGroup,
 } from "../../core/inbox.ts";
-import { confirmDoneAll, doneKeys, markDone, openSnoozeMenu, toggleMute } from "../store/actions.ts";
+import {
+  confirmDoneAll,
+  doneKeys,
+  markDone,
+  openSnoozeMenu,
+  toggleMute,
+} from "../store/actions.ts";
 import { useGetInboxQuery, usePrefetch } from "../store/api.ts";
 import { useAppDispatch, useAppSelector } from "../store/hooks.ts";
 import { inboxArgFor } from "../store/inbox-arg.ts";
 import { SECTION_LABELS } from "../store/types.ts";
 import {
+  activityCounts,
+  activityKindToggled,
   clickRow,
   MEMBER_CAP,
+  selectActivityFilter,
+  selectAllTopEntries,
   selectGoneKeys,
   selectGroupOf,
   selectInbox,
@@ -43,6 +53,16 @@ function subjectKeyOf(entry: InboxEntry | undefined): string | undefined {
   return entry && !isGroup(entry) ? entry.key : undefined;
 }
 
+/** The event kinds the Updates filter can narrow by, in display order. */
+const ACTIVITY_CHIPS: Array<{ kind: ActivityKind; label: string; title: string }> = [
+  { kind: "merged", label: "Merged", title: "Merged pull requests" },
+  { kind: "closed", label: "Closed", title: "Closed pull requests and issues" },
+  { kind: "ci", label: "CI & bots", title: "Comments and status from CI, preview and other bots" },
+  { kind: "comments", label: "Comments", title: "Human comments and reviews" },
+  { kind: "pushes", label: "Pushes", title: "Commits and force-pushes" },
+  { kind: "other", label: "Other", title: "Labels, assignments, mentions, references and more" },
+];
+
 export function ThreadList() {
   const dispatch = useAppDispatch();
   const view = useAppSelector(selectView);
@@ -57,7 +77,10 @@ export function ThreadList() {
   const hiddenSince = useHiddenSince(view.section === "hidden");
 
   const topEntries = useAppSelector(selectTopEntries);
+  const allTopEntries = useAppSelector(selectAllTopEntries);
   const groupOf = useAppSelector(selectGroupOf);
+  const activityFilter = useAppSelector(selectActivityFilter);
+  const counts = activityCounts(allTopEntries);
 
   const selectedEntry = rows[selectedIndex];
   const selectedKey = selectedEntry && entryKey(selectedEntry);
@@ -90,6 +113,7 @@ export function ThreadList() {
   );
 
   const onShowAll = useCallback((id: string) => dispatch(workstreamShowAll(id)), [dispatch]);
+  const toggleKind = useCallback((kind: ActivityKind) => dispatch(activityKindToggled(kind)), [dispatch]);
 
   // Dimmed rows already left the live list (and the sidebar count), so Done all skips them.
   const doneAllKeys = doneKeys(topEntries).filter((key) => !gone.has(key));
@@ -101,7 +125,11 @@ export function ThreadList() {
   let empty: string | null = null;
   if (isError && !inbox) empty = "Could not load the inbox.";
   else if (isLoading && !inbox) empty = "Loading…";
-  else if (rows.length === 0) empty = `Nothing in ${SECTION_LABELS[view.section]}${view.repo ? ` for ${view.repo}` : ""}.`;
+  else if (rows.length === 0 && activityFilter.length > 0 && allTopEntries.length > 0) {
+    empty = "No updates match the filter.";
+  } else if (rows.length === 0) {
+    empty = `Nothing in ${SECTION_LABELS[view.section]}${view.repo ? ` for ${view.repo}` : ""}.`;
+  }
 
   const onHidden = view.section === "hidden";
   const activityLine =
@@ -123,6 +151,36 @@ export function ThreadList() {
           </button>
         )}
       </header>
+      {view.section === "updates" && (
+        <div className={styles.filterBar} role="group" aria-label="Filter updates by event kind">
+          {ACTIVITY_CHIPS.map(({ kind, label, title }) => {
+            const active = activityFilter.includes(kind);
+            return (
+              <button
+                key={kind}
+                type="button"
+                className={active ? styles.chipActive : styles.chip}
+                aria-pressed={active}
+                title={`${title} · ${counts[kind]}`}
+                onClick={() => toggleKind(kind)}
+              >
+                {label}
+                {counts[kind] > 0 && <span className={styles.chipCount}>{counts[kind]}</span>}
+              </button>
+            );
+          })}
+          {activityFilter.length > 0 && (
+            <button
+              type="button"
+              className={styles.clearFilter}
+              title="Show every update"
+              onClick={() => activityFilter.forEach(toggleKind)}
+            >
+              Clear
+            </button>
+          )}
+        </div>
+      )}
       {activityLine !== null && view.repo && hiddenSince !== null ? (
         <HiddenDigest key={view.repo} repo={view.repo} since={hiddenSince} activity={activityLine} />
       ) : (

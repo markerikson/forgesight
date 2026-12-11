@@ -22,7 +22,7 @@ import {
 } from "../store/actions.ts";
 import { useGetSubjectQuery } from "../store/api.ts";
 import { useAppDispatch, useAppSelector } from "../store/hooks.ts";
-import { findWorkstream, navigate, openWorkstream, selectGoneKeys, selectSubject } from "../store/view.ts";
+import { findWorkstream, navigate, openWorkstream, selectActivityFilter, selectGoneKeys, selectSubject } from "../store/view.ts";
 import { anchorBelow } from "./SnoozeMenu.tsx";
 import { CiDot, ReviewBadge, StateIcon } from "./Badges.tsx";
 import { Description } from "./Description.tsx";
@@ -203,7 +203,8 @@ export function WorkstreamPane({ group }: { group: InboxGroup }) {
   const now = useNow();
   const stack = stackOrder(group);
   const gone = useAppSelector(selectGoneKeys);
-  const doneCount = groupDoneKeys(group, gone).length;
+  const filtering = useAppSelector(selectActivityFilter).length > 0;
+  const doneCount = groupDoneKeys(group, gone, filtering).length;
   const totals = totalsText(group, now);
   const [mergeAnchor, setMergeAnchor] = useState<{ top: number; left: number } | null>(null);
   // Removing the last member would leave nothing to split off.
@@ -222,7 +223,7 @@ export function WorkstreamPane({ group }: { group: InboxGroup }) {
             type="button"
             className={previewStyles.primary}
             disabled={doneCount === 0}
-            title="Mark every member with a notification done (e)"
+            title={filtering ? "Mark the matching members done (e)" : "Mark every member with a notification done (e)"}
             onClick={() => dispatch(doneAllWorkstream(group))}
           >
             Done all ({doneCount})

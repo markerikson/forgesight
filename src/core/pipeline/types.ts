@@ -13,6 +13,9 @@ export type Level = ContentLevel;
 
 export type BotKind = "review" | "ci" | "preview" | "status" | "dependency" | "discussion";
 
+/** Coarse kind of new activity, for the Updates panel's event-kind filter. */
+export type ActivityKind = "merged" | "closed" | "ci" | "comments" | "pushes" | "other";
+
 export interface Actor {
   /** Login without a trailing `[bot]`. */
   login: string;
@@ -298,6 +301,8 @@ export interface SubjectView {
   score: number;
   newMeaningfulCount: number;
   summaryLine: string;
+  /** Kinds of the subject's new activity, for the Updates filter. Absent in views derived before it was added. */
+  activityKinds?: ActivityKind[];
   hiddenStats: HiddenStats;
   sortAt: string;
   snoozeUntil: string | null;
@@ -340,6 +345,8 @@ export interface InboxRow {
   findings: FindingIcon[];
   /** PRs that close this issue, or issues this PR closes. Absent when there are none. */
   linked?: LinkedSubject[];
+  /** Kinds of the row's new activity; rows derived before the Updates filter lack it. */
+  activityKinds?: ActivityKind[];
 }
 
 export type { Finding, FindingIcon };
